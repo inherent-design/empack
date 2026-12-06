@@ -13,6 +13,7 @@ struct Selection {
     import: bool,
     sync: bool,
     retained: bool,
+    recovery: bool,
 }
 impl Selection {
     fn parse(targets: &[String]) -> Result<Self> {
@@ -23,6 +24,7 @@ impl Selection {
             import: false,
             sync: false,
             retained: false,
+            recovery: false,
         };
         for target in targets {
             match target.as_str() {
@@ -32,17 +34,22 @@ impl Selection {
                 "import" => value.import = true,
                 "sync" => value.sync = true,
                 "retained" => value.retained = true,
+                "recovery" => value.recovery = true,
                 "all" => {
                     value.artifacts = true;
                     value.cache = true;
                 }
                 _ => {
                     anyhow::bail!(
-                        "Unknown cleanup target {target:?}; choose builds, cache, continuation, import, sync, retained or all"
+                        "Unknown cleanup target {target:?}; choose builds, cache, continuation, import, sync, retained, recovery or all"
                     )
                 }
             }
         }
+        ensure!(
+            !(value.artifacts && value.recovery),
+            "Build cleanup creates a new operation; run clean recovery separately from builds or all"
+        );
         Ok(value)
     }
 }
@@ -135,6 +142,18 @@ async fn clean_selected(
                     .display()
                     .status()
                     .info("No cached content found");
+            }
+        }
+        if selected.recovery {
+            if let Some(prepared) = cancellable(session, engine.prepare_payload_cleanup(project.clone())).await? {
+                let view = prepared.view().payload_clean().context("Missing recovery-image cleanup preview")?;
+                session.display().status().info(&format!(
+                    "Retire {} settled recovery images ({} logical bytes) from {}; keep its journal and installed release assets",
+                    view.files.len(), view.bytes, view.operation
+                ));
+                if !view.files.is_empty() { plans.push(("Recovery-image cleanup", prepared)); }
+            } else {
+                session.display().status().info("No committed recovery images found for this project");
             }
         }
         let saved = if selected.continuation {
@@ -333,6 +352,10 @@ fn describe_receipt(receipt: &ExecutionReceipt) -> Result<String> {
                 "artifact files"
             ),
             receipt.removed_bytes
+        )),
+        ExecutionReceipt::PayloadClean(receipt) => Ok(format!(
+            "Retired {} recovery images ({} logical bytes); operation receipt retained",
+            receipt.removed_files, receipt.removed_bytes
         )),
         ExecutionReceipt::CacheClean(receipt) => {
             let mut summary = format!(

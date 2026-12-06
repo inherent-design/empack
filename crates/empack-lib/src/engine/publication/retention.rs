@@ -14,18 +14,31 @@ pub(super) fn settle_payloads(
     journal: &Journal,
     hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
 ) -> PayloadRetirement {
+    settle_selected_payloads(state, journal, hook, None).0
+}
+
+pub(super) fn settle_selected_payloads(
+    state: &Dir,
+    journal: &Journal,
+    hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
+    expected: Option<&ImageReadSet>,
+) -> (PayloadRetirement, u64, u64) {
     if !journal.committed {
-        return PayloadRetirement::Pending {
-            diagnostic: format!(
-                "Operation {} is not committed; recovery images remain required for recovery",
-                journal.operation
-            ),
-            removed_files: 0,
-            removed_bytes: 0,
-        };
+        return (
+            PayloadRetirement::Pending {
+                diagnostic: format!(
+                    "Operation {} is not committed; recovery images remain required for recovery",
+                    journal.operation
+                ),
+                removed_files: 0,
+                removed_bytes: 0,
+            },
+            0,
+            0,
+        );
     }
     let mut retired = RetiredImages::default();
-    match reclaim_settled_payloads(state, journal, hook, &mut retired) {
+    let observation = match reclaim_settled_payloads(state, journal, hook, &mut retired, expected) {
         Ok(()) => PayloadRetirement::Retired,
         Err(error) => PayloadRetirement::Pending {
             diagnostic: format!(
@@ -35,15 +48,37 @@ pub(super) fn settle_payloads(
             removed_files: retired.files,
             removed_bytes: retired.bytes,
         },
+    };
+    (observation, retired.files, retired.bytes)
+}
+
+/// Opaque native observations; serializing a preview cannot recreate these handles/identities.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ImageReadSet {
+    Absent,
+    Present {
+        directory: ObjectIdentity,
+        modified: cap_std::time::SystemTime,
+        files: Vec<(String, ObjectIdentity, SystemTime, u64)>,
+    },
+}
+impl ImageReadSet {
+    pub(super) fn files(&self) -> impl Iterator<Item = (&str, u64)> {
+        let values: &[(String, ObjectIdentity, SystemTime, u64)] = match self {
+            Self::Absent => &[],
+            Self::Present { files, .. } => files,
+        };
+        values
+            .iter()
+            .map(|(name, _, _, bytes)| (name.as_str(), *bytes))
     }
 }
 
-fn reclaim_settled_payloads(
+pub(super) fn observe_images(
     state: &Dir,
     journal: &Journal,
-    hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
-    retired: &mut RetiredImages,
-) -> Result<()> {
+    cancel: &Cancellation,
+) -> Result<(Option<Dir>, ImageReadSet)> {
     ensure!(journal.committed, "Active recovery copies remain required");
     PortableRelPath::parse(&journal.operation, PathSyntax::ArtifactName)?;
     ensure!(
@@ -52,7 +87,9 @@ fn reclaim_settled_payloads(
     );
     let retained = match state.open_dir_nofollow(&journal.operation) {
         Ok(directory) => directory,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((None, ImageReadSet::Absent));
+        }
         Err(error) => return Err(error.into()),
     };
     native::reject_reparse(&retained.try_clone()?.into_std_file())?;
@@ -64,7 +101,7 @@ fn reclaim_settled_payloads(
             "Unknown retained object blocks retirement; preserve the operation for inspection"
         );
     }
-    let mut directory_modified = retained.dir_metadata()?.modified()?;
+    let directory_modified = retained.dir_metadata()?.modified()?;
     let mut selected = Vec::new();
     for name in &journal.retained_files {
         let (kind, index) = name
@@ -114,12 +151,8 @@ fn reclaim_settled_payloads(
         let identity = native::identity(&file)?;
         let metadata = file.metadata()?;
         require_single_link(&file)?;
-        let (digest, bytes) = copy_bounded(
-            &mut file,
-            &mut std::io::sink(),
-            expected.bytes,
-            &Cancellation::default(),
-        )?;
+        let (digest, bytes) =
+            copy_bounded(&mut file, &mut std::io::sink(), expected.bytes, cancel)?;
         ensure!(
             digest == expected.sha256 && bytes == expected.bytes,
             "Recovery image changed; preserve it for inspection"
@@ -131,6 +164,43 @@ fn reclaim_settled_payloads(
         );
         selected.push((name.clone(), identity, metadata.modified()?, metadata.len()));
     }
+    ensure!(
+        retained.dir_metadata()?.modified()? == directory_modified,
+        "Retained directory changed during inspection"
+    );
+    let read_set = ImageReadSet::Present {
+        directory: native::directory_identity(&retained)?,
+        modified: directory_modified,
+        files: selected,
+    };
+    Ok((Some(retained), read_set))
+}
+
+fn reclaim_settled_payloads(
+    state: &Dir,
+    journal: &Journal,
+    hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
+    retired: &mut RetiredImages,
+    expected: Option<&ImageReadSet>,
+) -> Result<()> {
+    let (retained, read_set) = observe_images(state, journal, &Cancellation::default())?;
+    if let Some(expected) = expected {
+        ensure!(
+            &read_set == expected,
+            "Cleanup images changed before retirement; inspect again"
+        );
+    }
+    let (
+        Some(retained),
+        ImageReadSet::Present {
+            modified: mut directory_modified,
+            files: selected,
+            ..
+        },
+    ) = (retained, read_set)
+    else {
+        return Ok(());
+    };
     for (name, identity, modified, bytes) in selected {
         hook(PublicationPoint::RecoveryImageVerified)?;
         ensure!(

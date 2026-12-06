@@ -445,6 +445,171 @@ fn restored_subset_retires_original_image_indices_without_losing_receipts() {
     }
 }
 
+pub(crate) fn committed_retirement_fixture(project: &Path, state: &Path) {
+    fixture(project);
+    let publisher = Publisher::open(state).unwrap();
+    let root = ProjectReadRoot::open(project).unwrap();
+    leave_committed_images(&publisher, &root);
+}
+
+fn leave_committed_images(publisher: &Publisher, root: &ProjectReadRoot) {
+    publisher
+        .publish_with_hook(root, prepare(root), &Cancellation::default(), &mut |at| {
+            if at == PublicationPoint::Committed {
+                anyhow::bail!("owned fixture stops before automatic retirement");
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(!publisher.recovery_required(root).unwrap());
+}
+
+#[test]
+fn prepared_payload_retirement_is_read_only_bound_to_root_and_idempotent() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    leave_committed_images(&publisher, &root);
+    let before = crate::test_support::file_bytes(host.path());
+    let project_before = crate::test_support::file_bytes(project.path());
+    let plan = publisher
+        .prepare_payload_retirement(&root, &Cancellation::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(plan.files().count(), 3);
+    assert!(plan.bytes() > 0);
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+    assert_eq!(
+        crate::test_support::file_bytes(project.path()),
+        project_before
+    );
+    let other = tempfile::tempdir().unwrap();
+    let wrong = ProjectReadRoot::open(other.path()).unwrap();
+    assert!(
+        publisher
+            .retire_prepared_payloads(&wrong, plan, &Cancellation::default())
+            .is_err()
+    );
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+    let state = publisher.project_state(&root).unwrap();
+    let journal = state.read("journal.json").unwrap();
+    let plan = publisher
+        .prepare_payload_retirement(&root, &Cancellation::default())
+        .unwrap()
+        .unwrap();
+    let operation = plan.operation().to_owned();
+    let receipt = publisher
+        .retire_prepared_payloads(&root, plan, &Cancellation::default())
+        .unwrap();
+    assert_eq!(receipt.publication.operation, operation);
+    assert_eq!(
+        receipt.publication.payload_retirement,
+        Some(PayloadRetirement::Retired)
+    );
+    assert_eq!(receipt.removed_files, 3);
+    assert!(receipt.removed_bytes > 0);
+    assert_eq!(state.read("journal.json").unwrap(), journal);
+    assert_eq!(
+        crate::test_support::file_bytes(project.path()),
+        project_before
+    );
+    let plan = publisher
+        .prepare_payload_retirement(&root, &Cancellation::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(plan.bytes(), 0);
+    assert_eq!(plan.files().count(), 0);
+    let repeated = publisher
+        .retire_prepared_payloads(&root, plan, &Cancellation::default())
+        .unwrap();
+    assert_eq!((repeated.removed_files, repeated.removed_bytes), (0, 0));
+}
+
+#[test]
+fn prepared_payload_retirement_refuses_equal_byte_replacement_and_busy_owner() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    leave_committed_images(&publisher, &root);
+    let plan = publisher
+        .prepare_payload_retirement(&root, &Cancellation::default())
+        .unwrap()
+        .unwrap();
+    let state = publisher.project_state(&root).unwrap();
+    let operation = plan.operation().to_owned();
+    let retained = state.open_dir_nofollow(&operation).unwrap();
+    let bytes = retained.read("after-0").unwrap();
+    // Keep the original inode alive while a byte-identical substitute takes its name.
+    retained.rename("after-0", &state, "held-original").unwrap();
+    retained.write("after-0", &bytes).unwrap();
+    let before = crate::test_support::file_bytes(host.path());
+    assert!(
+        publisher
+            .retire_prepared_payloads(&root, plan, &Cancellation::default())
+            .is_err()
+    );
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+    let plan = publisher
+        .prepare_payload_retirement(&root, &Cancellation::default())
+        .unwrap()
+        .unwrap();
+    let lock = native::open_file(&state, "operation.lock").unwrap();
+    lock.try_lock_shared().unwrap();
+    assert!(
+        publisher
+            .retire_prepared_payloads(&root, plan, &Cancellation::default())
+            .is_err()
+    );
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+    drop(lock);
+    let journal = load_journal(&state).unwrap().unwrap();
+    let (_, expected) =
+        retention::observe_images(&state, &journal, &Cancellation::default()).unwrap();
+    retained.remove_file("after-0").unwrap();
+    let before = crate::test_support::file_bytes(host.path());
+    let (observation, files, bytes) =
+        retention::settle_selected_payloads(&state, &journal, &mut |_| Ok(()), Some(&expected));
+    assert!(matches!(observation, PayloadRetirement::Pending { .. }));
+    assert_eq!((files, bytes), (0, 0));
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+}
+
+#[test]
+fn payload_retirement_preview_refuses_active_recovery_without_creating_state() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let before = crate::test_support::file_bytes(host.path());
+    assert!(
+        publisher
+            .prepare_payload_retirement(&root, &Cancellation::default())
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+    publisher
+        .publish_with_hook(&root, prepare(&root), &Cancellation::default(), &mut |at| {
+            if at == PublicationPoint::IntentDurable {
+                anyhow::bail!("keep active recovery");
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    let before = crate::test_support::file_bytes(host.path());
+    assert!(
+        publisher
+            .prepare_payload_retirement(&root, &Cancellation::default())
+            .is_err()
+    );
+    assert_eq!(crate::test_support::file_bytes(host.path()), before);
+}
+
 #[test]
 fn active_recovery_images_cannot_be_retired() {
     let project = tempfile::tempdir().unwrap();

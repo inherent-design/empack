@@ -14784,6 +14784,75 @@
             "default",
             "telemetry"
           ]
+        },
+        {
+          "id": "UX-078.explicit-settled-payload-cleanup",
+          "boundary": "X",
+          "test_ids": [
+            "empack-tests::cli_recovery::cli_settled_image_cleanup_requires_approval_and_keeps_operation_receipts"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Read-only preparation binds selected root, exact journal revision, native directory and image identities without creating absent state",
+            "Approval requires the exact engine-owned plan and replacement summary; active recovery, changed read sets and busy ownership refuse before unlink",
+            "Public clean recovery previews and requires approval; receipts and current project/world bytes remain while only selected settled staging retires",
+            "Repeated cleanup is idempotent; build/all cleanup cannot be combined with a stale recovery-image selection"
+          ]
+        },
+        {
+          "id": "UX-078.native-settled-cleanup-readset",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::prepared_payload_retirement_is_read_only_bound_to_root_and_idempotent",
+            "empack-lib::engine::publication::tests::prepared_payload_retirement_refuses_equal_byte_replacement_and_busy_owner",
+            "empack-lib::engine::publication::tests::payload_retirement_preview_refuses_active_recovery_without_creating_state"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Read-only native plans bind exact root, journal, directory and image identities; no absent state is created",
+            "Wrong root, byte-identical inode replacement, active recovery and busy ownership refuse without unlink",
+            "Successful explicit cleanup preserves journal and project bytes; repeated retirement is idempotent"
+          ]
+        },
+        {
+          "id": "UX-078.host-settled-cleanup-admission",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_has_no_absent_state_effect_and_refuses_active_recovery",
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_requires_exact_grant_and_retains_original_publication_receipt",
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_rejects_cross_engine_admission_and_changed_journal",
+            "empack-lib::application::engine_host::cleanup::tests::settled_image_cleanup_previews_requires_approval_and_preserves_project_bytes"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Engine plans require exact grant and engine ownership; stale journals refuse without effects",
+            "Absent-state preview creates no files; dry-run and declined approval preserve selected project/state",
+            "Cleanup receipts distinguish logical removals from original publication disposition and release retained reservations"
+          ]
         }
       ],
       "owner_now": [

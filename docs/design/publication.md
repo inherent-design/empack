@@ -30,6 +30,8 @@ Retirement validates the complete declared image set before its first unlink: ca
 
 Native tests exercise process interruption before and after retirement steps, active-recovery holds, equal-byte identity replacement, unknown members, corrupt/shared images, partial counts, and repeated cleanup. These component observations do not qualify a public store-wide prune command or durable global quota; those remain separate implementation and release gates.
 
+Explicit settled-image cleanup prepares an opaque native read set under shared publication coordination. Execution consumes an engine-owned approved plan, reacquires exclusive coordination, and verifies the root, state directory, journal revision, complete membership, and each image identity again. Preview creates no missing state. This supplies `clean recovery` for a selected existing root; it does not authorize orphan-slot or store-wide collection. A private image plan never replays project publication. Cleanup receipts report successful unlink counts and logical bytes separately from the original publication disposition.
+
 ### Publisher interface
 
 The engine reacquires the project lock, checks the root binding, hot-journal state, full relevant read set, and granted footprint, then admits publication of the verified candidate. A persisted marker or caller boolean cannot substitute for `VerifiedFileChange`. Native publication and staging are internal to the library; external callers use `Engine::prepare`, authorization, and `Engine::start`. Public receipts and recovery inspection expose evidence, not an alternate publication capability.
