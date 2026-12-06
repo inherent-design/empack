@@ -58,7 +58,14 @@
     ],
     "implementation": "crates/empack-lib/src/engine/publication.rs",
     "requirement": "UX-078",
-    "qualification": "General list-root safety/conditional progress/basic ledger laws and finite policy/admission projection only;complete production retirement/budget/native gates pending."
+    "qualification": "General list-root safety/conditional progress/basic ledger laws and finite policy/admission projection only;complete production retirement/budget/native gates pending.",
+    "association": {
+      "cases": "publication/association-cases.json",
+      "runner": "scripts/verification/association_specification.py",
+      "provenance": "New desired initial-association projection with canonical authority distinct from outside scratch. Earlier source-method initializer candidates remain historical and unqualified as whole-product fixes.",
+      "implementation": "crates/empack-lib/src/engine/publication/root_state.rs",
+      "qualification": "Ten general Lean rules/five Bend laws/twelve authored cases; native owned process-exit and contender tests are independent. No reboot/powerloss/universal mixed-version or native decoding refinement follows from models."
+    }
   },
   "dependencies": {
     "contract": "dependencies/Contract.lean",

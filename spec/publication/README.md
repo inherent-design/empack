@@ -16,6 +16,14 @@ Retirement uses current owner locks, exact file identities and read sets, comple
 
 ## Bounds and progress
 
+### First root association
+
+First association stages its small metadata file in the private host directory, outside the canonical project slot, then publishes the complete original-format record under the existing `operation.lock`. Both directories are synced on Unix when distinct; this preserves the existing non-Unix directory-sync limitation. Peak namespace admission includes the extra transient file. Abandoned outside scratch is retained and charged, rather than interpreted as root authority or silently collected.
+
+An absent association is initializable only when the current native slot is empty or contains the empty regular publication lock actually produced by this engine. The old lookup incorrectly recognized `state.lock` instead of `operation.lock`; unknown legacy names, nonempty controls, directories, symbolic links/reparse objects, and runtime/recovery records remain held. The writer repeats the control-only check under the lock. A complete matching association is read without rewriting it; invalid or foreign records refuse. This retains the original association format and lock protocol, rather than migrating the host store.
+
+The association section of the maintained contracts adds ten general Lean rules and five Bend laws. Twelve authored cases distinguish canonical authority, outside scratch, unknown unassociated data, owner closure, complete-record readiness, and acknowledgement-loss readback. Native tests separately terminate a library-test worker at allocation/write/sync/publication, preserve project and abandoned scratch bytes, check unchanged repeated binding, and exercise cross-process exclusion and retry. The test hooks are absent from the product. These checks establish controlled process-exit behavior on the tested host; reboot/power loss, every mixed-version shape, and complete platform qualification remain separate gates. A root association is neither project write authority nor proof that a runtime has retired.
+
 Charge actual stored bytes, metadata/history entries, and worst-case operation reservations before effects. In-memory handle counts are a separate limit. Charges and obligations survive restart and concurrent admission. Exhaustion either retires already eligible settled payloads under the same owner or refuses before effects with actionable capacity facts. Select concrete finite defaults from measured pack-scale consumers, not ReForm's text-history defaults.
 
 Root lookup must be independent of unrelated global operation count. Enumeration reports incompleteness rather than absence. Compact history and physically retained payloads have separate policies and accounting. Collection safety does not establish collector invocation or eventual removal; progress claims require explicit fairness, available filesystem operations, and released obligations.

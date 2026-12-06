@@ -423,6 +423,7 @@ def run_specifications(attempt, environment):
         names = ["scripts/verify.py", "scripts/verification/specifications.py",
                  "scripts/verification/publication_specification.py",
                  "scripts/verification/storage_budget_specification.py",
+                 "scripts/verification/association_specification.py",
                  "scripts/verification/dependency_specification.py", "scripts/setup-spec-tools.py"]
         names.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "spec").rglob("*") if path.is_file())
         record["inputs"] = {name: sha256(ROOT / name) for name in sorted(names)}

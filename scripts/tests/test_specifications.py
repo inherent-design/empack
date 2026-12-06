@@ -11,9 +11,36 @@ from verification.specifications import cases, compare
 from verification import publication_specification as publication
 from verification import storage_budget_specification as budget
 from verification import dependency_specification as dependency
+from verification import association_specification as association
 
 
 class SpecificationEvidence(unittest.TestCase):
+    def test_association_fixtures_keep_canonical_and_scratch_roles_separate(self):
+        source = Path(__file__).resolve().parents[2] / "spec/publication/association-cases.json"
+        rows = association.cases(source)
+        measured = [row["expected"] for row in rows]
+        self.assertEqual(association.compare(json.dumps(measured), rows), measured)
+        for field in range(4):
+            changed = copy.deepcopy(measured)
+            changed[0][field] = not changed[0][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                association.compare(json.dumps(changed), rows)
+        for mutate in [
+            lambda r: r[0].update(saved="scratch-is-authority"),
+            lambda r: r[0].update(owned=1),
+            lambda r: r[0].update(outside=[False]),
+            lambda r: r[0].update(expectedIdentity=True),
+            lambda r: r[0].update(extra="implicit adoption"),
+            lambda r: r.append(copy.deepcopy(r[0])),
+        ]:
+            changed = copy.deepcopy(rows)
+            mutate(changed)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "cases.json"
+                path.write_text(json.dumps({"schema": 1, "cases": changed}))
+                with self.assertRaises(ValueError):
+                    association.cases(path)
+
     def test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields(self):
         source = Path(__file__).resolve().parents[2] / "spec/dependencies/cases.json"
         rows = dependency.cases(source)

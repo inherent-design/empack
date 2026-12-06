@@ -121,7 +121,7 @@ impl Publisher {
         if let Some(owner) = self.admit_storage(
             crate::engine::retained_cleanup::budget::Purpose::Creation,
             super::storage_budget::metadata_charge(),
-            3,
+            4, // Include the transient root-association staging namespace.
             cancel,
         )? {
             return owner
@@ -278,7 +278,7 @@ impl Publisher {
         if let Some(owner) = self.admit_storage(
             crate::engine::retained_cleanup::budget::Purpose::Creation,
             super::storage_budget::metadata_charge(),
-            2,
+            3, // Recovery may still need to publish the new root's association.
             &Cancellation::default(),
         )? {
             return owner

@@ -291,4 +291,56 @@ theorem observer_loss_preserves_claim (s : State) :
   simp [observerLost]
 end Budget
 
+namespace Association
+inductive Saved where
+  | absent | invalid | complete (identity : Nat)
+  deriving BEq, ReflBEq, LawfulBEq, DecidableEq, Repr
+structure State where
+  saved : Saved
+  outside : List Nat
+  unknown : Bool
+  deriving BEq, DecidableEq, Repr
+/-- Validation, exact root identity, the native lock and a complete synced record
+    are admitted observations; this does not model filesystem durability. -/
+def admitted (s : State) (expected : Nat) (owned ready : Bool) : Bool :=
+  match s.saved with
+  | .invalid => false
+  | .complete identity => identity == expected
+  | .absent => !s.unknown && owned && ready
+def publishReady (s : State) (expected : Nat) (owned ready : Bool) : State :=
+  if admitted s expected owned ready && s.saved == .absent then
+    { s with saved := .complete expected } else s
+def stage (s : State) (fragment : Nat) : State := { s with outside := s.outside ++ [fragment] }
+theorem staging_does_not_authorize (s : State) (fragment expected : Nat) (owned ready : Bool) :
+    admitted (stage s fragment) expected owned ready = admitted s expected owned ready := rfl
+theorem staging_preserves_canonical_record (s : State) (fragment : Nat) :
+    (stage s fragment).saved = s.saved := rfl
+theorem initialization_preserves_all_orphans (s : State) (expected : Nat) (owned ready : Bool) :
+    (publishReady s expected owned ready).outside = s.outside := by
+  unfold publishReady
+  split <;> rfl
+theorem existing_record_is_never_rewritten (identity expected : Nat) (outside : List Nat)
+    (unknown owned ready : Bool) :
+    publishReady ⟨.complete identity,outside,unknown⟩ expected owned ready = ⟨.complete identity,outside,unknown⟩ := by
+  simp [publishReady]
+theorem invalid_record_is_held (expected : Nat) (outside : List Nat) (unknown owned ready : Bool) :
+    publishReady ⟨.invalid,outside,unknown⟩ expected owned ready = ⟨.invalid,outside,unknown⟩ := by
+  simp [publishReady, admitted]
+theorem unknown_unassociated_state_is_held (expected : Nat) (outside : List Nat) (owned ready : Bool) :
+    admitted ⟨.absent,outside,true⟩ expected owned ready = false := by simp [admitted]
+theorem missing_owner_cannot_publish (expected : Nat) (outside : List Nat) (unknown ready : Bool) :
+    publishReady ⟨.absent,outside,unknown⟩ expected false ready = ⟨.absent,outside,unknown⟩ := by
+  simp [publishReady, admitted]
+theorem partial_record_cannot_publish (expected : Nat) (outside : List Nat) (unknown owned : Bool) :
+    publishReady ⟨.absent,outside,unknown⟩ expected owned false = ⟨.absent,outside,unknown⟩ := by
+  simp [publishReady, admitted]
+theorem ready_owner_can_publish_without_discarding_scratch (expected : Nat) (outside : List Nat) :
+    publishReady ⟨.absent,outside,false⟩ expected true true = ⟨.complete expected,outside,false⟩ := by
+  simp [publishReady, admitted]
+theorem another_identity_never_gains_admission (identity expected : Nat) (outside : List Nat)
+    (unknown owned ready : Bool) (different : identity ≠ expected) :
+    admitted ⟨.complete identity,outside,unknown⟩ expected owned ready = false := by
+  simp [admitted, different]
+end Association
+
 end Empack.Spec.Publication

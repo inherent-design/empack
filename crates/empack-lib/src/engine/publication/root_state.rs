@@ -6,6 +6,17 @@ const ASSOCIATION_LIMIT: u64 = 1024;
 // creation indexes, or completed history in the shared host directory.
 const LOOKUP_MATCHES: usize = 4096;
 
+#[cfg(test)]
+pub(super) fn initialization_checkpoint(name: &str, point: &str) {
+    if name == ASSOCIATION
+        && std::env::var("EMPACK_TEST_ROOT_ASSOCIATION_POINT").as_deref() == Ok(point)
+    {
+        // Abrupt process retirement intentionally skips Rust cleanup. This hook
+        // exists only in the native unit-test executable, never the product.
+        std::process::exit(86);
+    }
+}
+
 /// Coordinates for records we cannot safely associate with a project. They grant
 /// no read, adoption or recovery authority over the records themselves.
 #[derive(Debug)]
@@ -68,6 +79,26 @@ fn read(directory: &Dir) -> Result<Option<Association>> {
     );
     Ok(Some(association))
 }
+/// Only this version's empty publication lock is non-authoritative initializer state.
+/// Unknown names, payload bytes, symbolic links/reparse objects and recovery/runtime records stay held.
+fn uninitialized_control_only(directory: &Dir) -> Result<bool> {
+    for entry in directory.entries()? {
+        let entry = entry?;
+        if entry.file_name() != "operation.lock" {
+            return Ok(false);
+        }
+        let metadata = directory.symlink_metadata(entry.file_name())?;
+        if !metadata.is_file() || metadata.len() != 0 {
+            return Ok(false);
+        }
+        // A reparse object must not become a control-file observation.
+        let file = native::open_file(directory, "operation.lock")?;
+        if file.metadata()?.len() != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
 fn matches(association: &Association, name: &str, root: &ProjectReadRoot) -> Result<bool> {
     ensure!(
         binding_key(&association.original)? == name,
@@ -92,7 +123,7 @@ impl Publisher {
         if let Some(owner) = self.admit_storage(
             crate::engine::retained_cleanup::budget::Purpose::RootAssociation,
             super::storage_budget::metadata_charge(),
-            1,
+            2, // Canonical slot and a temporary host-level metadata file at peak.
             &Cancellation::default(),
         )? {
             return owner.metadata(|publisher| publisher.retain_root_association(root));
@@ -164,13 +195,7 @@ impl Publisher {
                     // An empty directory/lock can remain if a current writer
                     // exits before retaining its association. It carries no
                     // journal or runtime authority and is safe to initialize.
-                    let mut empty = true;
-                    for entry in directory.entries()? {
-                        if entry?.file_name() != "state.lock" {
-                            empty = false;
-                            break;
-                        }
-                    }
+                    let empty = uninitialized_control_only(&directory)?;
                     if name != current || !empty {
                         unresolved.push(self.location.join(name));
                     }
@@ -226,7 +251,16 @@ impl Publisher {
         if let Some(association) = read(state)? {
             return check(association);
         }
-        write_record(
+        ensure!(
+            uninitialized_control_only(state)?,
+            "Unassociated native state contains data; keep it and inspect it with the version that created it before retrying"
+        );
+        // A partial record must not make this canonical project slot look like
+        // unassociated recovery evidence. Keep scratch outside the slot and
+        // publish the complete original-format association under its existing lock.
+        // Abruptly abandoned scratch stays retained/charged; it is not authority.
+        write_record_from(
+            &self.host,
             state,
             ASSOCIATION,
             &Association {

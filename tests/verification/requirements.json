@@ -14986,6 +14986,49 @@
             "Available-space margin scales to 5% of reported total capacity, capped at 512 MiB; a 128 MiB filesystem is not permanently refused by a desktop-sized margin",
             "Exact admission cutoffs hold; missing capacity and arithmetic overflow refuse rather than becoming empty success. Actual filesystem/remount observations remain separate native gates"
           ]
+        },
+        {
+          "id": "UX-078.initial-association-process-retirement",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::root_state::actual_association_initialization_process_exits_allow_safe_retry",
+            "empack-lib::engine::publication::tests::root_state::only_empty_actual_control_files_admit_unassociated_initialization",
+            "empack-lib::engine::publication::tests::root_state::initializer_respects_the_existing_publication_lock_and_rechecks_unknown_members",
+            "empack-lib::engine::publication::tests::root_state::a_directory_named_like_an_initialization_lock_is_not_control_evidence",
+            "empack-lib::engine::publication::tests::root_state::another_process_cannot_initialize_until_the_publication_owner_retires"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Actual isolated test-worker exits at allocation/write/sync/publication allow safe retry while preserving project and abandoned scratch bytes; repeated association keeps the original record",
+            "Empty actual publication locks are recognized, while nonempty/unknown controls, directories and recovery/runtime data refuse; rechecking under the existing lock cannot bless late unknown members",
+            "A separate process observes the held publication lock as a typed busy refusal; retry after actual owner closure converges to one association without rewriting it; this is current-protocol process evidence, not every historical product or powerloss state"
+          ]
+        },
+        {
+          "id": "UX-078.initial-association-model-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_association_fixtures_keep_canonical_and_scratch_roles_separate"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Formal fixture admission preserves canonical versus outside-scratch roles and all four authored outcomes; untyped/unknown fields and authority variants refuse; native process/lock/identity observations remain separate gates"
+          ]
         }
       ],
       "owner_now": [

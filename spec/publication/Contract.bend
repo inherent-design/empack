@@ -1,4 +1,83 @@
 import Base
+type Association is Data:
+ NoAssociation{}
+ InvalidAssociation{}
+ ValidAssociation{identity:Nat}
+def association_admitted(saved:Association,expected:Nat,unknown:Bool,owned:Bool,ready:Bool) -> Bool:
+ match saved:
+  case NoAssociation{}: Bool.and(Bool.not(unknown),Bool.and(owned,ready))
+  case InvalidAssociation{}: False{}
+  case ValidAssociation{identity}: Nat.is_eq(identity,expected)
+def initialize_association(saved:Association,expected:Nat,unknown:Bool,owned:Bool,ready:Bool) -> Association:
+ match saved:
+  case NoAssociation{}:
+   Bool.pick(Association,Bool.and(Bool.not(unknown),Bool.and(owned,ready)),ValidAssociation{expected},NoAssociation{})
+  case InvalidAssociation{}: InvalidAssociation{}
+  case ValidAssociation{identity}: ValidAssociation{identity}
+def same_association(left:Association,right:Association) -> Bool:
+ match left:
+  case NoAssociation{}:
+   match right:
+    case NoAssociation{}: True{}
+    case _: False{}
+  case InvalidAssociation{}:
+   match right:
+    case InvalidAssociation{}: True{}
+    case _: False{}
+  case ValidAssociation{identity}:
+   match right:
+    case ValidAssociation{other}: Nat.is_eq(identity,other)
+    case _: False{}
+def association_known(saved:Association,expected:Nat) -> Bool:
+ match saved:
+  case ValidAssociation{identity}: Nat.is_eq(identity,expected)
+  case _: False{}
+def association_absent(saved:Association) -> Bool:
+ match saved:
+  case NoAssociation{}: True{}
+  case _: False{}
+law invalid_association_cannot_admit:
+ for expected:Nat
+ for unknown:Bool
+ for owned:Bool
+ for ready:Bool
+ {association_admitted(InvalidAssociation{},expected,unknown,owned,ready) == False{} : Bool}
+def invalid_association_cannot_admit(expected,unknown,owned,ready): {==}
+law unknown_unassociated_cannot_admit:
+ for expected:Nat
+ for owned:Bool
+ for ready:Bool
+ {association_admitted(NoAssociation{},expected,True{},owned,ready) == False{} : Bool}
+def unknown_unassociated_cannot_admit(expected,owned,ready): {==}
+law existing_association_is_read_only:
+ for identity:Nat
+ for expected:Nat
+ for unknown:Bool
+ for owned:Bool
+ for ready:Bool
+ {initialize_association(ValidAssociation{identity},expected,unknown,owned,ready) == ValidAssociation{identity} : Association}
+def existing_association_is_read_only(identity,expected,unknown,owned,ready): {==}
+law association_without_owner_is_not_published:
+ for expected:Nat
+ for unknown:Bool
+ for ready:Bool
+ {initialize_association(NoAssociation{},expected,unknown,False{},ready) == NoAssociation{} : Association}
+def association_without_owner_is_not_published(expected,unknown,ready):
+ match unknown:
+  case True{}: {==}
+  case False{}: {==}
+law incomplete_association_is_not_published:
+ for expected:Nat
+ for unknown:Bool
+ for owned:Bool
+ {initialize_association(NoAssociation{},expected,unknown,owned,False{}) == NoAssociation{} : Association}
+def incomplete_association_is_not_published(expected,unknown,owned):
+ match unknown:
+  case True{}: {==}
+  case False{}:
+   match owned:
+    case True{}: {==}
+    case False{}: {==}
 # Pure payload-need/admission projection. Exact identities, complete root
 # discovery, physical unlink, native locks, and u64 charge observations are Rust
 # obligations. Lean separately proves list-root safety, progress and accounting.

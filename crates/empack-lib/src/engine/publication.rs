@@ -289,7 +289,7 @@ impl Publisher {
         if let Some(owner) = self.admit_storage(
             super::retained_cleanup::budget::Purpose::RuntimeEvidence,
             storage_budget::metadata_charge(),
-            1,
+            2, // Project slot plus an association staging file outside that slot.
             &Cancellation::default(),
         )? {
             return owner.metadata(|publisher| publisher.lease_instance(root));
@@ -412,7 +412,7 @@ impl Publisher {
         if let Some(owner) = self.admit_storage(
             super::retained_cleanup::budget::Purpose::Publication,
             storage_budget::publication_charge(verified.plan())?,
-            1,
+            2, // Project slot plus a transient root-association staging namespace.
             cancel,
         )? {
             return owner.publication(|publisher| {
@@ -1096,22 +1096,41 @@ fn write_journal(directory: &Dir, journal: &Journal) -> Result<()> {
     write_record(directory, "journal.json", journal)
 }
 fn write_record(directory: &Dir, name: &str, record: &impl Serialize) -> Result<()> {
+    write_record_from(directory, directory, name, record)
+}
+fn write_record_from(
+    staging: &Dir,
+    directory: &Dir,
+    name: &str,
+    record: &impl Serialize,
+) -> Result<()> {
     let bytes = serde_json::to_vec(record)?;
     ensure!(
         bytes.len() as u64 <= JOURNAL_LIMIT,
         "Publication journal exceeds byte limit"
     );
-    let (temporary, mut file) = create_temporary(directory)?;
+    let (temporary, mut file) = create_temporary(staging)?;
     let result: Result<()> = (|| {
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "allocated");
         file.write_all(&bytes)?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "written");
         file.sync_all()?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "synced");
         drop(file);
-        directory.rename(&temporary, directory, name)?;
+        staging.rename(&temporary, directory, name)?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "published");
         sync_directory(directory)?;
+        if !std::ptr::eq(staging, directory) {
+            sync_directory(staging)?;
+        }
         Ok(())
     })();
     if result.is_err() {
-        let _ = directory.remove_file(&temporary);
+        let _ = staging.remove_file(&temporary);
     }
     result
 }

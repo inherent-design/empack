@@ -85,5 +85,8 @@ def check(root, attempt, tools, worker, checked, sha256):
         raise ValueError("Changed publication field was admitted")
     from verification.storage_budget_specification import check as budget_check
     budget = budget_check(root, attempt, tools, worker, checked, sha256)
+    from verification.association_specification import check as association_check
+    association = association_check(root, attempt, tools, worker, checked, sha256)
     return {"cases": [r["id"] for r in rows], "outcomes": outcomes,
-            "changed_fields_rejected": 6, "driver_sha256": sha256(driver), "budget": budget}
+            "changed_fields_rejected": 6, "driver_sha256": sha256(driver), "budget": budget,
+            "association": association}

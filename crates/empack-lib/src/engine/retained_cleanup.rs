@@ -143,8 +143,9 @@ pub(in crate::engine) async fn begin_bounded_save(
                     .context("Continuation entry count overflow")?,
             };
             // A target and its parent may each acquire an identity namespace, in
-            // addition to the content store, record category, and top-level save lock.
-            let reservation = budget::Budget::admit(&state, purpose, additional, 5, &cancel)?;
+            // addition to the content store, record category, top-level save lock,
+            // and one transient host-level root-association staging file.
+            let reservation = budget::Budget::admit(&state, purpose, additional, 6, &cancel)?;
             let (cleanup, _) =
                 match guard_retaining(&state, false, &cancel, Some(&reservation.hold())) {
                     Ok(guard) => guard,
