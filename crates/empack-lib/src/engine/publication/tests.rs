@@ -407,6 +407,45 @@ fn old_publication_receipts_do_not_invent_retirement_knowledge() {
 }
 
 #[test]
+fn restored_subset_retires_original_image_indices_without_losing_receipts() {
+    for point in [
+        PublicationPoint::IntentDurable,
+        PublicationPoint::TargetChanged,
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        fixture(project.path());
+        let host = tempfile::tempdir().unwrap();
+        let publisher = Publisher::open(&host.path().join("private")).unwrap();
+        let root = ProjectReadRoot::open(project.path()).unwrap();
+        publisher
+            .publish_with_hook(&root, prepare(&root), &Cancellation::default(), &mut |at| {
+                if at == point {
+                    anyhow::bail!("owned interruption before full forward publication");
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        let receipt = publisher.restore_before_images(&root).unwrap();
+        assert_eq!(receipt.disposition, PublicationDisposition::Restored);
+        assert_eq!(
+            fs::read(project.path().join("empack.yml")).unwrap(),
+            b"old intent"
+        );
+        assert!(!project.path().join("pack/config/new.txt").exists());
+        assert_eq!(
+            receipt.payload_retirement,
+            Some(PayloadRetirement::Retired),
+            "restoring a strict subset must retain original copy provenance"
+        );
+        let state = publisher.project_state(&root).unwrap();
+        let journal = load_journal(&state).unwrap().unwrap();
+        assert!(journal.committed && journal.restoring);
+        let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+        assert_eq!(retained.entries().unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn active_recovery_images_cannot_be_retired() {
     let project = tempfile::tempdir().unwrap();
     fixture(project.path());

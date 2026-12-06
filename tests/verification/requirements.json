@@ -14739,6 +14739,10 @@
             "empack-lib::engine::publication::tests::forward_retirement_rechecks_physical_identity_even_for_equal_bytes",
             "empack-lib::engine::publication::tests::forward_retirement_holds_shared_backing_without_modifying_any_alias",
             "empack-lib::engine::publication::tests::unknown_retained_members_hold_all_images_without_converting_success_to_failure",
+            "empack-lib::engine::publication::tests::restored_subset_retires_original_image_indices_without_losing_receipts",
+            "empack-lib::engine::publication::tests::identity::schema5_recovery_is_read_only_until_approval_and_preserves_image_provenance",
+            "empack-lib::engine::publication::tests::identity::mixed_or_incomplete_image_provenance_refuses_without_effects",
+            "empack-lib::engine::publication::tests::identity::legacy_restoration_completes_but_holds_images_with_lost_original_mapping",
             "empack-lib::engine::publication::tests::active_recovery_images_cannot_be_retired",
             "empack-lib::engine::publication::tests::explicit_reclamation_of_settled_legacy_images_preserves_receipt_and_is_idempotent"
           ],
@@ -14747,7 +14751,10 @@
             "Uncommitted/changed/corrupt/shared data holds; full preflight precedes unlink and equal bytes do not waive physical identity rechecks",
             "Cleanup failure preserves publication success and exact known partial unlink counts; cleanup retry does not repeat target effects or overwrite later user edits",
             "Native owner process termination at verification/removal boundaries restarts with safe reconciliation and receipts",
-            "Explicit reclamation of legacy settled copies remains idempotent and cannot reclaim active recovery"
+            "Explicit reclamation of legacy settled copies remains idempotent and cannot reclaim active recovery",
+            "Schema6 preserves original image provenance when restoration shrinks its live change set; mixed/incomplete provenance refuses before effects",
+            "Schema5 forward recovery remains read-only until approval; authorized restoration records original copy provenance before changing direction",
+            "Legacy restoration with lost original mapping can finish recovery but holds all ambiguous private images with a separate Pending observation"
           ],
           "required_platforms": [
             "linux",

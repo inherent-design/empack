@@ -25,7 +25,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const JOURNAL_SCHEMA: u32 = 5;
+const JOURNAL_SCHEMA: u32 = 6;
+const LEGACY_JOURNAL_SCHEMA: u32 = 5;
 mod journal_identity;
 use journal_identity::JournalBinding;
 mod creation;
@@ -257,6 +258,10 @@ struct Journal {
     expected: BTreeMap<String, Fingerprint>,
     restoring: bool,
     retained_files: BTreeSet<String>,
+    /// Original image provenance survives shrinking/reindexing a restoration plan.
+    /// Absent only on supported schema-5 input; absence is not deletion authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retained_images: Option<BTreeMap<String, Fingerprint>>,
     committed: bool,
 }
 
@@ -506,6 +511,7 @@ impl Publisher {
             schema: JOURNAL_SCHEMA,
             root: root_binding,
             operation,
+            retained_images: Some(retention::forward_images(&changes)),
             changes,
             groups: base
                 .groups()
@@ -634,6 +640,12 @@ impl Publisher {
             discard_recovery_siblings(root, &journal)?;
             let mut inverse = Vec::new();
             let mut expected = journal.expected.clone();
+            // Approved restoration may reduce the plan to only the entered changes.
+            // Preserve the original indices before rewriting it, including schema 5.
+            let mut retained_images = journal
+                .retained_images
+                .clone()
+                .unwrap_or_else(|| retention::forward_images(&journal.changes));
             for (index, change) in journal.changes.iter().enumerate() {
                 match &change.before {
                     Some(before) => {
@@ -674,6 +686,7 @@ impl Publisher {
                         "Before-image is corrupt"
                     );
                     candidate.sync_all()?;
+                    retained_images.insert(name.clone(), before.clone());
                     journal.retained_files.insert(name);
                 }
                 inverse.push(Change {
@@ -696,6 +709,8 @@ impl Publisher {
             journal.changes = inverse;
             journal.expected = expected;
             journal.restoring = true;
+            journal.schema = JOURNAL_SCHEMA;
+            journal.retained_images = Some(retained_images);
             validate_journal(&journal, root)?;
             write_journal(&state, &journal)?;
             hook(PublicationPoint::IntentDurable)?;
@@ -1059,7 +1074,7 @@ fn load_journal(directory: &Dir) -> Result<Option<Journal>> {
     )?;
     let journal: Journal = serde_json::from_slice(&bytes).context("Corrupt publication journal")?;
     ensure!(
-        journal.schema == JOURNAL_SCHEMA,
+        matches!(journal.schema, JOURNAL_SCHEMA | LEGACY_JOURNAL_SCHEMA),
         "Unsupported publication journal schema"
     );
     Ok(Some(journal))
@@ -1069,6 +1084,25 @@ fn validate_journal(journal: &Journal, root: &ProjectReadRoot) -> Result<()> {
         journal.root.matches(root.binding),
         "Journal root or schema mismatch"
     );
+    ensure!(
+        (journal.schema == JOURNAL_SCHEMA && journal.retained_images.is_some())
+            || (journal.schema == LEGACY_JOURNAL_SCHEMA && journal.retained_images.is_none()),
+        "Unsupported or mixed publication image provenance"
+    );
+    if let Some(images) = &journal.retained_images {
+        ensure!(
+            images
+                .keys()
+                .all(|name| journal.retained_files.contains(name)),
+            "Image provenance escapes the declared retained set"
+        );
+        if !journal.restoring {
+            ensure!(
+                *images == retention::forward_images(&journal.changes),
+                "Forward image provenance does not match the change set"
+            );
+        }
+    }
     PortableRelPath::parse(&journal.operation, PathSyntax::ArtifactName)?;
     ensure!(
         journal.operation.starts_with("op-"),
@@ -1122,6 +1156,12 @@ fn validate_journal(journal: &Journal, root: &ProjectReadRoot) -> Result<()> {
                     .retained_files
                     .contains(&candidate_name(journal, index)),
                 "Journal candidate lacks a retention record"
+            );
+        }
+        if let (Some(images), Some(after)) = (&journal.retained_images, &change.after) {
+            ensure!(
+                images.get(&candidate_name(journal, index)) == Some(after),
+                "Journal candidate image provenance mismatch"
             );
         }
     }

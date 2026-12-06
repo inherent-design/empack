@@ -91,16 +91,26 @@ fn reclaim_settled_payloads(
             }
             Err(error) => return Err(error),
         };
-        let change = journal
-            .changes
-            .get(index)
-            .context("Recovery-image index is out of range")?;
-        let expected = match (kind, journal.restoring) {
-            ("after", true) | ("before", false) => change.before.as_ref(),
-            ("after", false) | ("restore", true) | ("before", true) => change.after.as_ref(),
-            _ => None,
+        let expected = if let Some(images) = &journal.retained_images {
+            images.get(name)
+        } else if !journal.restoring {
+            // Schema 5 still has its original indices until it changes direction.
+            journal.changes.get(index).and_then(|change| match kind {
+                "before" => change.before.as_ref(),
+                "after" => change.after.as_ref(),
+                _ => None,
+            })
+        } else if kind == "restore" {
+            journal
+                .changes
+                .get(index)
+                .and_then(|change| change.after.as_ref())
+        } else {
+            // A legacy restoring journal lost the original index mapping.
+            // Preserve those images instead of guessing from the reduced plan.
+            None
         }
-        .context("Unexpected recovery image; preserve it for inspection")?;
+        .context("Recovery image lacks verified provenance; preserve it for inspection")?;
         let identity = native::identity(&file)?;
         let metadata = file.metadata()?;
         require_single_link(&file)?;
@@ -295,4 +305,18 @@ pub(super) fn reclaim(state: &Dir, operation: &str, files: &BTreeSet<String>) ->
     state.remove_dir(operation)?;
     sync_directory(state)?;
     Ok(bytes)
+}
+
+/// Capture the original copy indices before restoration can reduce its change set.
+pub(super) fn forward_images(changes: &[Change]) -> BTreeMap<String, Fingerprint> {
+    let mut images = BTreeMap::new();
+    for (index, change) in changes.iter().enumerate() {
+        if let Some(before) = &change.before {
+            images.insert(format!("before-{index}"), before.clone());
+        }
+        if let Some(after) = &change.after {
+            images.insert(format!("after-{index}"), after.clone());
+        }
+    }
+    images
 }
