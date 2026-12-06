@@ -704,6 +704,7 @@ fn creation_receipt(journal: &CreationJournal) -> PublicationReceipt {
         changed_files: journal.expected.len(),
         directory_synced: cfg!(unix),
         executable_bits_verified: cfg!(unix),
+        payload_retirement: None,
     }
 }
 

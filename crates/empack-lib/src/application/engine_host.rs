@@ -481,7 +481,10 @@ async fn execute_approved_with_feedback(
     drop(progress);
     let result = match &*outcome {
         OperationOutcome::Completed(ExecutionOutcome::Completed(receipt)) => {
-            completed(receipt).map(|message| session.display().status().complete(&message))
+            let result =
+                completed(receipt).map(|message| session.display().status().complete(&message));
+            show_retirement_warning(session, receipt);
+            result
         }
         OperationOutcome::Completed(ExecutionOutcome::InterruptedBeforePublication)
         | OperationOutcome::Failed(RuntimeError::Cancelled) => {
@@ -506,6 +509,7 @@ async fn execute_approved_with_feedback(
             if let Ok(message) = completed(receipt) {
                 session.display().status().warning(&message);
             }
+            show_retirement_warning(session, receipt);
             Err(retained_failure(
                 outcome.clone(),
                 format!("{label} completed only part of its displayed effects"),
@@ -521,6 +525,12 @@ async fn execute_approved_with_feedback(
     };
     engine.release_completed(handle.id());
     result
+}
+
+fn show_retirement_warning(session: &dyn Session, receipt: &ExecutionReceipt) {
+    if let Some(message) = receipt.publication().and_then(|p| p.retirement_warning()) {
+        session.display().status().warning(message);
+    }
 }
 
 // A launch can fail after the runtime ran and retired. Publication wording must

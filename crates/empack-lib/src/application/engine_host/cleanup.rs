@@ -103,7 +103,7 @@ async fn clean_selected(
             let view = prepared.view().clean().context("Missing cleanup preview")?;
             show_changes(session, &view.files)?;
             session.display().status().info(&format!(
-                "Remove {} bytes of build artifacts; recovery backups are kept",
+                "Remove {} bytes of build artifacts; keep the committed operation receipt",
                 view.removed_bytes
             ));
             if !view.files.changes().is_empty() {
@@ -326,7 +326,7 @@ async fn apply_cleanup(
 fn describe_receipt(receipt: &ExecutionReceipt) -> Result<String> {
     match receipt {
         ExecutionReceipt::Clean(receipt) => Ok(format!(
-            "Removed {} ({} bytes); recovery data retained",
+            "Removed {} ({} bytes); operation receipt retained",
             counted(
                 receipt.publication.changed_files,
                 "artifact file",

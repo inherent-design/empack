@@ -14443,8 +14443,9 @@
         "CLI"
       ],
       "required_assertions": "Exact selected operation; expected-old conflict; before/after/neither; no read-only creation; real crash/restart and no false healthy mixed tree.",
-      "required_work": "Crash matrix at durable boundaries plus one spawned CLI recovery story, test-only fault driver separate binary.",
+      "required_work": "Crash matrix at durable boundaries plus one spawned CLI recovery story, test-only fault driver separate binary. 0.8.9 additionally requires phase-bound automatic staging retirement, explicit native inspect/prune, durable byte/count admission and storage plateau/fault gates; those final bindings remain incomplete until implemented.",
       "evidence_tiers": [
+        "U",
         "H",
         "N",
         "X"
@@ -14727,6 +14728,55 @@
             "The approved printed command finishes/restores the selected fixture; replay refuses without changing completed contents. Inspection without a valid project does not create recovery state",
             "Fault injection remains in the separate test binary; no production fault-control environment is used"
           ]
+        },
+        {
+          "id": "UX-078.settled-private-image-retirement",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::committed_publication_retires_images_without_waiting_for_another_operation",
+            "empack-lib::engine::publication::tests::forward_retirement_failure_preserves_committed_result_and_preflights_all_copies",
+            "empack-lib::engine::publication::tests::partial_forward_retirement_retries_cleanup_without_replaying_publication",
+            "empack-lib::engine::publication::tests::forward_retirement_rechecks_physical_identity_even_for_equal_bytes",
+            "empack-lib::engine::publication::tests::forward_retirement_holds_shared_backing_without_modifying_any_alias",
+            "empack-lib::engine::publication::tests::unknown_retained_members_hold_all_images_without_converting_success_to_failure",
+            "empack-lib::engine::publication::tests::active_recovery_images_cannot_be_retired",
+            "empack-lib::engine::publication::tests::explicit_reclamation_of_settled_legacy_images_preserves_receipt_and_is_idempotent"
+          ],
+          "assertions": [
+            "Known settled before/after/restore staging retires without waiting for another publication; current target and durable journal remain",
+            "Uncommitted/changed/corrupt/shared data holds; full preflight precedes unlink and equal bytes do not waive physical identity rechecks",
+            "Cleanup failure preserves publication success and exact known partial unlink counts; cleanup retry does not repeat target effects or overwrite later user edits",
+            "Native owner process termination at verification/removal boundaries restarts with safe reconciliation and receipts",
+            "Explicit reclamation of legacy settled copies remains idempotent and cannot reclaim active recovery"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ]
+        },
+        {
+          "id": "UX-078.retirement-observation-compatibility",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::old_publication_receipts_do_not_invent_retirement_knowledge"
+          ],
+          "assertions": [
+            "Legacy five-field receipts deserialize with retirement unobserved and serialize unchanged; no retirement authority is inferred from missing fields. Pending retirement roundtrips its diagnostic and exact counts while publication remains published; successful retirement has no warning"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ]
         }
       ],
       "owner_now": [
@@ -14737,7 +14787,7 @@
         "native effects and recovery in empack-native; expected inventories remain shared",
         "empack-cli"
       ],
-      "case_bindings_status": "complete"
+      "case_bindings_status": "partial"
     },
     {
       "id": "UX-079",

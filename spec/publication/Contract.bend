@@ -75,3 +75,43 @@ def pinned_holds(complete,needed):
    match needed:
     case False{}: {==}
     case True{}: {==}
+
+# A partial cleanup must keep both independently pinned bytes and everything
+# outside the selected set. Failure/partial effects do not erase publication.
+def keep_payload(complete:Bool,needed:Bool,pinned:Bool,selected:Bool) -> Bool:
+ Bool.or(Bool.not(selected),Bool.not(eligible(complete,needed,pinned)))
+law unselected_payload_survives:
+ for complete: Bool
+ for needed: Bool
+ for pinned: Bool
+ {keep_payload(complete,needed,pinned,False{}) == True{} : Bool}
+def unselected_payload_survives(complete,needed,pinned): {==}
+law independent_pin_survives_settlement:
+ for complete: Bool
+ for selected: Bool
+ {keep_payload(complete,False{},True{},selected) == True{} : Bool}
+def independent_pin_survives_settlement(complete,selected):
+ match complete:
+  case False{}:
+   match selected:
+    case False{}: {==}
+    case True{}: {==}
+  case True{}:
+   match selected:
+    case False{}: {==}
+    case True{}: {==}
+law needed_survives_partial_cleanup:
+ for complete: Bool
+ for pinned: Bool
+ for selected: Bool
+ {keep_payload(complete,True{},pinned,selected) == True{} : Bool}
+def needed_survives_partial_cleanup(complete,pinned,selected):
+ match complete:
+  case False{}:
+   match selected:
+    case False{}: {==}
+    case True{}: {==}
+  case True{}:
+   match selected:
+    case False{}: {==}
+    case True{}: {==}

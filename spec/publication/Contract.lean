@@ -75,6 +75,56 @@ theorem retired_payload_was_unneeded (s : Custody) (p : Payload) (present : p �
   intro needed
   exact gone (retaining_payload_survives s p present needed)
 
+/-- A successful commit discharges only phase-local custody. Independent
+    current/rollback/reader/recovery roots remain explicit retaining obligations. -/
+def settle (s : Custody) : Custody := { s with phase := .settled, receipt := true }
+
+theorem settlement_keeps_independent_roots (s : Custody) :
+    (settle s).current = s.current ∧ (settle s).rollback = s.rollback ∧
+    (settle s).pending = s.pending ∧ (settle s).readers = s.readers ∧
+    (settle s).recovery = s.recovery := by simp [settle]
+theorem settlement_discharges_phase_copies (s : Custody) :
+    roots (settle s) = s.current ++ s.rollback ++ s.pending ++ s.readers ++ s.recovery := by
+  simp [roots, settle, needsBefore, needsAfter]
+theorem settlement_preserves_stored (s : Custody) : (settle s).stored = s.stored := rfl
+theorem settlement_records_receipt (s : Custody) : (settle s).receipt = true := rfl
+
+/-- A partial native cleanup can remove any admitted subset. A failed or
+    interrupted attempt leaves its remainder rather than replaying publication.
+    `selected` is a checked observation, not serialized deletion authority. -/
+def retireSelected (s : Custody) (selected : List Nat) : Custody :=
+  if s.complete then
+    { s with stored := s.stored.filter (fun p =>
+      decide (p.id ∈ roots s) || decide (p.id ∉ selected)) }
+  else s
+
+theorem partial_retirement_preserves_roots (s : Custody) (selected : List Nat) :
+    roots (retireSelected s selected) = roots s := by
+  simp [retireSelected]; split <;> rfl
+theorem partial_retirement_preserves_receipt (s : Custody) (selected : List Nat) :
+    (retireSelected s selected).receipt = s.receipt := by
+  simp [retireSelected]; split <;> rfl
+theorem partial_retirement_keeps_needed (s : Custody) (selected : List Nat) (p : Payload)
+    (present : p ∈ s.stored) (needed : p.id ∈ roots s) :
+    p ∈ (retireSelected s selected).stored := by
+  by_cases h : s.complete = true
+  · simp [retireSelected, h, present, needed]
+  · simp [retireSelected, h, present]
+theorem partial_retirement_preserves_coherence (s : Custody) (selected : List Nat)
+    (h : coherent s) : coherent (retireSelected s selected) := by
+  intro id needed
+  rw [partial_retirement_preserves_roots] at needed
+  obtain ⟨p, present, same⟩ := h id needed
+  exact ⟨p, partial_retirement_keeps_needed s selected p present (same ▸ needed), same⟩
+theorem partial_retirement_holds_unknown (s : Custody) (selected : List Nat)
+    (h : s.complete = false) : retireSelected s selected = s := by
+  simp [retireSelected, h]
+theorem partial_retirement_idempotent (s : Custody) (selected : List Nat) :
+    retireSelected (retireSelected s selected) selected = retireSelected s selected := by
+  by_cases h : s.complete = true
+  · simp [retireSelected, h, roots, List.filter_filter, Bool.and_self]
+  · simp [retireSelected, h]
+
 /-- Successful physical retirement discharges eligible work. Filesystem failure
     is an unchanged transition, so no unconditional liveness is claimed. -/
 def garbage (s : Custody) := s.stored.filter (fun p => decide (p.id ∉ roots s))

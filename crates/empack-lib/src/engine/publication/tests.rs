@@ -63,7 +63,7 @@ fn fixture(project: &Path) {
 }
 
 #[test]
-fn publishes_new_ancestors_and_replacements_then_verifies_and_retains_recovery_data() {
+fn publishes_new_ancestors_and_replacements_then_verifies_and_retains_receipt() {
     let project = tempfile::tempdir().unwrap();
     fixture(project.path());
     let state = tempfile::tempdir().unwrap();
@@ -91,7 +91,394 @@ fn publishes_new_ancestors_and_replacements_then_verifies_and_retains_recovery_d
     assert_eq!(publisher.recover(&root).unwrap(), receipt);
     let state = publisher.project_state(&root).unwrap();
     let retained = state.open_dir_nofollow(receipt.operation).unwrap();
+    assert!(!retained.exists("before-0"));
+}
+
+#[test]
+fn committed_publication_retires_images_without_waiting_for_another_operation() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let receipt = publisher
+        .publish(&root, prepare(&root), &Cancellation::default())
+        .unwrap();
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+    assert!(
+        !retained.exists("after-0"),
+        "completed forward image leaked"
+    );
+    assert!(
+        !retained.exists("after-1"),
+        "completed new-file image leaked"
+    );
+    assert!(
+        !retained.exists("before-0"),
+        "settled preimages are not a supported undo record"
+    );
+    assert!(load_journal(&state).unwrap().unwrap().committed);
+    assert_eq!(receipt.payload_retirement, Some(PayloadRetirement::Retired));
+    assert!(!publisher.recovery_required(&root).unwrap());
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"new intent"
+    );
+    assert_eq!(
+        fs::read(project.path().join("pack/config/new.txt")).unwrap(),
+        b"new content"
+    );
+}
+
+#[test]
+fn forward_retirement_failure_preserves_committed_result_and_preflights_all_copies() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let receipt = publisher
+        .publish_with_hook(
+            &root,
+            prepare(&root),
+            &Cancellation::default(),
+            &mut |point| {
+                if point == PublicationPoint::Committed {
+                    let state = publisher.project_state(&root)?;
+                    let journal = load_journal(&state)?.unwrap();
+                    let retained = state.open_dir_nofollow(&journal.operation)?;
+                    // An owned fault changes the second candidate after target verification.
+                    retained.write("after-1", b"unexpected private bytes")?;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+    assert!(matches!(
+        receipt.payload_retirement,
+        Some(PayloadRetirement::Pending { .. })
+    ));
+    assert!(
+        receipt
+            .retirement_warning()
+            .unwrap()
+            .contains("Do not repeat publication")
+    );
+    assert!(load_journal(&state).unwrap().unwrap().committed);
+    assert!(!publisher.recovery_required(&root).unwrap());
+    assert_eq!(
+        retained.read("after-0").unwrap(),
+        b"new intent",
+        "whole set preflight precedes any removal"
+    );
+    assert_eq!(
+        retained.read("after-1").unwrap(),
+        b"unexpected private bytes"
+    );
     assert_eq!(retained.read("before-0").unwrap(), b"old intent");
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"new intent"
+    );
+    assert_eq!(
+        fs::read(project.path().join("pack/config/new.txt")).unwrap(),
+        b"new content"
+    );
+}
+
+#[test]
+fn partial_forward_retirement_retries_cleanup_without_replaying_publication() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let receipt = publisher
+        .publish_with_hook(
+            &root,
+            prepare(&root),
+            &Cancellation::default(),
+            &mut |point| {
+                if point == PublicationPoint::RecoveryImageRetired {
+                    anyhow::bail!("injected partial cleanup failure");
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(
+        receipt
+            .retirement_warning()
+            .unwrap()
+            .contains("injected partial cleanup failure")
+    );
+    assert!(matches!(
+        receipt.payload_retirement,
+        Some(PayloadRetirement::Pending {
+            removed_files: 1,
+            removed_bytes: 10,
+            ..
+        })
+    ));
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+    assert!(!retained.exists("after-0"));
+    assert!(retained.exists("after-1"));
+    assert!(load_journal(&state).unwrap().unwrap().committed);
+    fs::write(project.path().join("empack.yml"), b"later user edit").unwrap();
+    let settled = publisher.recover(&root).unwrap(); // owning cleanup path, not the public recover selector
+    assert_eq!(settled.payload_retirement, Some(PayloadRetirement::Retired));
+    assert!(!retained.exists("after-1"));
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"later user edit"
+    );
+    assert!(!retained.exists("before-0"));
+}
+
+#[test]
+fn forward_retirement_rechecks_physical_identity_even_for_equal_bytes() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let mut changed = false;
+    let receipt = publisher
+        .publish_with_hook(
+            &root,
+            prepare(&root),
+            &Cancellation::default(),
+            &mut |point| {
+                if point == PublicationPoint::RecoveryImageVerified && !changed {
+                    changed = true;
+                    let state = publisher.project_state(&root)?;
+                    let journal = load_journal(&state)?.unwrap();
+                    let retained = state.open_dir_nofollow(&journal.operation)?;
+                    retained.rename("after-0", &retained, "unowned-original")?;
+                    retained.write("after-0", b"new intent")?;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(
+        receipt
+            .retirement_warning()
+            .unwrap()
+            .contains("changed before retirement")
+    );
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+    assert_eq!(retained.read("after-0").unwrap(), b"new intent");
+    assert_eq!(retained.read("unowned-original").unwrap(), b"new intent");
+    assert!(retained.exists("after-1"));
+}
+
+#[test]
+fn forward_retirement_holds_shared_backing_without_modifying_any_alias() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let receipt = publisher
+        .publish_with_hook(
+            &root,
+            prepare(&root),
+            &Cancellation::default(),
+            &mut |point| {
+                if point == PublicationPoint::Committed {
+                    let state = publisher.project_state(&root)?;
+                    let journal = load_journal(&state)?.unwrap();
+                    fs::hard_link(
+                        host.path()
+                            .join("private")
+                            .join(root_key(&root)?)
+                            .join(journal.operation)
+                            .join("after-0"),
+                        host.path().join("shared-copy"),
+                    )?;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(
+        receipt
+            .retirement_warning()
+            .unwrap()
+            .contains("another hardlink")
+    );
+    assert_eq!(
+        fs::read(host.path().join("shared-copy")).unwrap(),
+        b"new intent"
+    );
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(&receipt.operation).unwrap();
+    assert!(retained.exists("after-0"));
+    assert!(retained.exists("after-1"));
+}
+
+#[test]
+fn unknown_retained_members_hold_all_images_without_converting_success_to_failure() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let receipt = publisher
+        .publish_with_hook(
+            &root,
+            prepare(&root),
+            &Cancellation::default(),
+            &mut |point| {
+                if point == PublicationPoint::Committed {
+                    let state = publisher.project_state(&root)?;
+                    let journal = load_journal(&state)?.unwrap();
+                    state
+                        .open_dir_nofollow(journal.operation)?
+                        .write("unowned", b"keep this unknown object")?;
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(
+        receipt
+            .retirement_warning()
+            .unwrap()
+            .contains("Unknown retained object")
+    );
+    assert!(matches!(
+        receipt.payload_retirement,
+        Some(PayloadRetirement::Pending {
+            removed_files: 0,
+            removed_bytes: 0,
+            ..
+        })
+    ));
+    let state = publisher.project_state(&root).unwrap();
+    let retained = state.open_dir_nofollow(receipt.operation).unwrap();
+    assert_eq!(
+        retained.read("unowned").unwrap(),
+        b"keep this unknown object"
+    );
+    assert_eq!(retained.read("before-0").unwrap(), b"old intent");
+    assert_eq!(retained.read("after-0").unwrap(), b"new intent");
+    assert!(load_journal(&state).unwrap().unwrap().committed);
+    assert!(!publisher.recovery_required(&root).unwrap());
+}
+
+#[test]
+fn old_publication_receipts_do_not_invent_retirement_knowledge() {
+    let old = serde_json::json!({"disposition":"published","operation":"op-old","changed_files":2,
+        "directory_synced":false,"executable_bits_verified":false});
+    let receipt: PublicationReceipt = serde_json::from_value(old.clone()).unwrap();
+    assert_eq!(receipt.payload_retirement, None);
+    assert_eq!(serde_json::to_value(&receipt).unwrap(), old);
+    let mut observed = receipt.clone();
+    observed.payload_retirement = Some(PayloadRetirement::Pending {
+        diagnostic: "Publication committed; cleanup pending; do not repeat publication".into(),
+        removed_files: 1,
+        removed_bytes: 10,
+    });
+    let encoded = serde_json::to_value(&observed).unwrap();
+    assert_eq!(encoded["disposition"], "published");
+    assert_eq!(encoded["payload_retirement"]["status"], "pending");
+    assert_eq!(encoded["payload_retirement"]["removed_files"], 1);
+    assert_eq!(encoded["payload_retirement"]["removed_bytes"], 10);
+    assert!(
+        observed
+            .retirement_warning()
+            .unwrap()
+            .contains("do not repeat")
+    );
+    assert_eq!(
+        serde_json::from_value::<PublicationReceipt>(encoded).unwrap(),
+        observed
+    );
+    observed.payload_retirement = Some(PayloadRetirement::Retired);
+    assert!(observed.retirement_warning().is_none());
+    assert_eq!(observed.disposition, PublicationDisposition::Published);
+}
+
+#[test]
+fn active_recovery_images_cannot_be_retired() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    assert!(
+        publisher
+            .publish_with_hook(
+                &root,
+                prepare(&root),
+                &Cancellation::default(),
+                &mut |point| {
+                    if point == PublicationPoint::IntentDurable {
+                        anyhow::bail!("retain active recovery");
+                    }
+                    Ok(())
+                }
+            )
+            .is_err()
+    );
+    let state = publisher.project_state(&root).unwrap();
+    let journal = load_journal(&state).unwrap().unwrap();
+    let _lock = lock(&state).unwrap();
+    let result = retention::settle_payloads(&state, &journal, &mut |_| Ok(()));
+    assert!(matches!(result, PayloadRetirement::Pending { .. }));
+    let retained = state.open_dir_nofollow(&journal.operation).unwrap();
+    assert_eq!(retained.read("before-0").unwrap(), b"old intent");
+    assert_eq!(retained.read("after-0").unwrap(), b"new intent");
+    assert!(publisher.recovery_required(&root).unwrap());
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"old intent"
+    );
+}
+
+#[test]
+fn explicit_reclamation_of_settled_legacy_images_preserves_receipt_and_is_idempotent() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    assert!(
+        publisher
+            .publish_with_hook(
+                &root,
+                prepare(&root),
+                &Cancellation::default(),
+                &mut |point| {
+                    if point == PublicationPoint::Committed {
+                        anyhow::bail!("stop before staging retirement");
+                    }
+                    Ok(())
+                }
+            )
+            .is_err()
+    );
+    let state = publisher.project_state(&root).unwrap();
+    let journal_bytes = state.read("journal.json").unwrap();
+    let journal = load_journal(&state).unwrap().unwrap();
+    assert!(journal.committed);
+    assert!(publisher.reclaim_committed(&root).unwrap() > 0);
+    assert_eq!(publisher.reclaim_committed(&root).unwrap(), 0);
+    assert_eq!(state.read("journal.json").unwrap(), journal_bytes);
+    let mut expected = receipt(&journal);
+    expected.payload_retirement = Some(PayloadRetirement::Retired);
+    assert_eq!(publisher.recover(&root).unwrap(), expected);
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"new intent"
+    );
 }
 
 #[test]
@@ -174,6 +561,9 @@ fn actual_process_crashes_recover_at_every_durable_boundary() {
         (PublicationPoint::ProgressDurable, 1),
         (PublicationPoint::Verified, 1),
         (PublicationPoint::Committed, 1),
+        (PublicationPoint::RecoveryImageVerified, 1),
+        (PublicationPoint::RecoveryImageRetired, 1),
+        (PublicationPoint::RecoveryImageRetired, 2),
         (PublicationPoint::SiblingWritten, 2),
         (PublicationPoint::SiblingSynced, 2),
         (PublicationPoint::TargetChanged, 2),
@@ -768,7 +1158,11 @@ fn interrupted_restoration_itself_recovers_and_reclamation_preserves_receipt() {
             b"old intent"
         );
         assert!(!project.path().join("pack/config/new.txt").exists());
-        assert!(publisher.reclaim_committed(&root).unwrap() > 0);
+        assert_eq!(
+            publisher.reclaim_committed(&root).unwrap(),
+            0,
+            "settlement already retired its private images"
+        );
         assert_eq!(publisher.reclaim_committed(&root).unwrap(), 0);
         assert_eq!(publisher.recover(&root).unwrap(), receipt);
     }

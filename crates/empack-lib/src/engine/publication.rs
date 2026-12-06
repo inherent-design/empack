@@ -148,6 +148,21 @@ pub enum PublicationDisposition {
     Restored,
 }
 
+/// This invocation's staging-retirement observation, separate from the durable
+/// publication result. Pending retirement must never invite replay of the write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub enum PayloadRetirement {
+    Retired,
+    Pending {
+        diagnostic: String,
+        /// Successful unlinks observed in this invocation; not a power-loss guarantee.
+        removed_files: u64,
+        /// Logical lengths, not exclusive physical space recovered.
+        removed_bytes: u64,
+    },
+}
+
 /// Durable state reached by a publication attempt. Errors after intent persistence require recovery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +174,17 @@ pub struct PublicationReceipt {
     pub directory_synced: bool,
     /// Native POSIX executable bits were observable and checked on this platform.
     pub executable_bits_verified: bool,
+    /// None on older receipts and directory creation, which has no recovery-copy set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_retirement: Option<PayloadRetirement>,
+}
+impl PublicationReceipt {
+    pub fn retirement_warning(&self) -> Option<&str> {
+        match &self.payload_retirement {
+            Some(PayloadRetirement::Pending { diagnostic, .. }) => Some(diagnostic),
+            _ => None,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicationPoint {
@@ -172,6 +198,8 @@ pub enum PublicationPoint {
     ProgressDurable,
     Verified,
     Committed,
+    RecoveryImageVerified,
+    RecoveryImageRetired,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -545,7 +573,13 @@ impl Publisher {
             expected.check(root, &journal)?;
         }
         if journal.committed {
-            return Ok(receipt(&journal));
+            let mut receipt = receipt(&journal);
+            receipt.payload_retirement = Some(retention::settle_payloads(
+                &state,
+                &journal,
+                &mut |_| Ok(()),
+            ));
+            return Ok(receipt);
         }
         let retained = state.open_dir_nofollow(&journal.operation)?;
         native::reject_reparse(&retained.try_clone()?.into_std_file())?;
@@ -588,7 +622,9 @@ impl Publisher {
                 journal.restoring,
                 "A committed publication requires a newly planned rollback"
             );
-            return Ok(receipt(&journal));
+            let mut receipt = receipt(&journal);
+            receipt.payload_retirement = Some(retention::settle_payloads(&state, &journal, hook));
+            return Ok(receipt);
         }
         let retained = state.open_dir_nofollow(&journal.operation)?;
         native::reject_reparse(&retained.try_clone()?.into_std_file())?;
@@ -772,7 +808,9 @@ impl Publisher {
         journal.committed = true;
         write_journal(state, journal)?;
         hook(PublicationPoint::Committed)?;
-        Ok(receipt(journal))
+        let mut receipt = receipt(journal);
+        receipt.payload_retirement = Some(retention::settle_payloads(state, journal, hook));
+        Ok(receipt)
     }
 
     fn project_state(&self, root: &ProjectReadRoot) -> Result<Dir> {
@@ -1310,6 +1348,7 @@ fn receipt(journal: &Journal) -> PublicationReceipt {
         changed_files: journal.changes.len(),
         directory_synced: cfg!(unix),
         executable_bits_verified: cfg!(unix),
+        payload_retirement: None,
     }
 }
 

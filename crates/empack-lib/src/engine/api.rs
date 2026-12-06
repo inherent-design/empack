@@ -676,6 +676,27 @@ pub enum ExecutionReceipt {
     AdoptObserved(Box<RetainedOutput<AdoptObservedReceipt>>),
     Sync(Box<RetainedOutput<SyncReceipt>>),
 }
+impl ExecutionReceipt {
+    /// Publication and staging cleanup are independent observations for every
+    /// caller. Runtime/cache-only receipts have no file-publication result.
+    pub fn publication(&self) -> Option<&PublicationReceipt> {
+        match self {
+            Self::Subscription(r) => Some(&r.publication),
+            Self::ReleasePublication(r) => Some(&r.publication),
+            Self::Instance(r) => Some(&r.publication),
+            Self::Clean(r) => Some(&r.publication),
+            Self::Recovery(r) => Some(&r.publication),
+            Self::Build(r) => Some(&r.publication),
+            Self::Import(r) | Self::Initialize(r) => Some(&r.publication),
+            Self::Remove(r) => Some(&r.publication),
+            Self::Add(r) => Some(&r.publication),
+            Self::Update(r) => Some(&r.publication),
+            Self::AdoptObserved(r) => Some(&r.publication),
+            Self::Sync(r) => Some(&r.publication),
+            Self::RuntimeRecovered(_) | Self::Launch(_) | Self::CacheClean(_) => None,
+        }
+    }
+}
 /// Accurate publication outcome: a failed preparation and a hot durable journal are distinct.
 pub enum ExecutionOutcome {
     Completed(ExecutionReceipt),
