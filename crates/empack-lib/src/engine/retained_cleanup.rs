@@ -2,12 +2,14 @@
 //! A shared save guard spans content insertion and record publication; cleanup takes it exclusively.
 pub(in crate::engine) mod budget;
 
+#[cfg(test)]
+use super::runtime::RetainedOutput;
 use super::{
     content::store::{CacheCleanupPlan, ContentStoreLimits, FileContentStore},
     native::{self, ObjectIdentity},
     publication::open_private_directory,
     resources::ResourceRequest,
-    runtime::{RetainedOutput, WorkProgress, WorkScope},
+    runtime::{WorkProgress, WorkScope},
 };
 use crate::application::process_runtime::Cancellation;
 use anyhow::{Context, Result, ensure};

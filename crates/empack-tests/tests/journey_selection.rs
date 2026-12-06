@@ -412,11 +412,24 @@ fn journey_cli_forget_and_remove_preserve_retained_content_and_enforce_dependenc
             }
             cmd.assert()
                 .failure()
+                .stderr(predicates::str::contains(
+                    "Affected retained selections: local",
+                ))
                 .stderr(predicates::str::contains(if known_dependent {
                     "Retained dependencies require selected content"
                 } else {
                     "Retained dependency evidence is incomplete"
                 }));
+            assert_eq!(snapshot(root).files, before);
+        }
+        if !known_dependent {
+            command()
+                .args(["--yes", "remove", query, "--dry-run"])
+                .assert()
+                .failure()
+                .stderr(predicates::str::contains("--acknowledge-unknown"))
+                .stderr(predicates::str::contains("--forget"))
+                .stderr(predicates::str::contains("keeping installed content"));
             assert_eq!(snapshot(root).files, before);
         }
         if known_dependent {

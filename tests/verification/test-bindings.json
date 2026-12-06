@@ -10,6 +10,8 @@
     "aarch64-unknown-linux-gnu": "linux"
   },
   "tests": [
+    {"id": "empack-core::removal::diagnostic_tests::refusal_names_evidence_and_distinguishes_safe_choices", "binary": "empack-core", "binary_name": "empack_core", "boundary": "U", "api": "DEP", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
+    {"id": "empack-lib::engine::diagnostics::tests::removal_refusals_preserve_typed_keys_and_uncertainty_in_text_and_json", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "U", "api": "CLI", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-lib::engine::retained_cleanup::budget::lease::tests::older_capacity_claim_without_optional_space_observations_remains_reconcilable", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "N", "api": "PUB", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-lib::engine::retained_cleanup::budget::space::tests::free_margin_scales_with_capacity_without_weakening_exact_admission", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "U", "api": "PUB", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-lib::engine::retained_cleanup::budget::space::tests::unavailable_or_overflowing_capacity_is_not_an_empty_success", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "U", "api": "PUB", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},

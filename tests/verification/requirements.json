@@ -5282,7 +5282,9 @@
             "empack-lib::engine::removal::tests::required_cycles_need_explicit_group_selection_and_never_collect_other_nodes",
             "empack-lib::engine::removal::tests::stale_resolution_cannot_authorize_removal",
             "empack-lib::engine::removal::selection::tests::exact_keys_ignore_titles_and_unknown_keys_fail_the_batch",
-            "empack-lib::engine::removal::selection::tests::provider_identity_is_explicit_and_display_titles_never_select_keys"
+            "empack-lib::engine::removal::selection::tests::provider_identity_is_explicit_and_display_titles_never_select_keys",
+            "empack-core::removal::diagnostic_tests::refusal_names_evidence_and_distinguishes_safe_choices",
+            "empack-lib::engine::diagnostics::tests::removal_refusals_preserve_typed_keys_and_uncertainty_in_text_and_json"
           ],
           "required_platforms": [
             "linux",
@@ -5296,7 +5298,8 @@
           "assertions": [
             "Native requests use exact case-sensitive keys or explicitly typed provider identities; display titles and raw provider strings are never inferred as targets, and missing keys refuse the whole group",
             "Known dependents and cycles require explicit selection; incomplete retained evidence needs acknowledgement; forgetting retains exact files, edges and uncertainty",
-            "Stale resolution cannot authorize removal and native publication remains separate from a pure proposal"
+            "Stale resolution cannot authorize removal and native publication remains separate from a pure proposal",
+            "Typed removal refusals retain exact logical keys in human and JSON diagnostics, distinguish known required edges from incomplete evidence, and offer unknown acknowledgement only for the latter; message text cannot manufacture this classification"
           ]
         },
         {
@@ -5391,7 +5394,8 @@
           "assertions": [
             "The actual CLI requires exact dependency keys, refuses provider/title/case guesses and retired --deps, and preserves all files on invalid grouped or contradictory requests",
             "Forgetting retains exact selections and bytes across two syncs; acknowledgement cannot override known dependents; physical removal requires deliberate selection",
-            "Source files, custom bindings, worlds, unowned directories and prior artifacts survive preview/refusal and unrelated removal; actual selected deletion agrees with the receipt"
+            "Source files, custom bindings, worlds, unowned directories and prior artifacts survive preview/refusal and unrelated removal; actual selected deletion agrees with the receipt",
+            "Dry-run and ordinary refusals name affected retained selections; incomplete evidence explains acknowledgement risk and the content-preserving forget alternative, while the known-edge guard still refuses acknowledgement"
           ]
         },
         {
