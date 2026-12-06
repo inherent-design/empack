@@ -227,6 +227,18 @@ impl Diagnostic {
             }
             return diagnostic;
         }
+        if !error.is::<crate::application::process_runtime::Interrupted>()
+            && let (Some(request), Some(cause)) = (
+                error.downcast_ref::<super::providers::CatalogRequest>(),
+                error.downcast_ref::<super::providers::CatalogError>(),
+            )
+        {
+            let mut diagnostic = Self::new(AcquisitionFailed, DiagnosticPhase::Acquisition);
+            diagnostic.object = Some(request.identity());
+            diagnostic.expected = Some(request.record().to_owned());
+            diagnostic.observed = Some(cause.code().to_owned());
+            return diagnostic;
+        }
         let code = if error.is::<crate::application::process_runtime::Interrupted>() {
             Interrupted
         } else if let Some(digest) = error.downcast_ref::<empack_core::digest::DigestError>() {

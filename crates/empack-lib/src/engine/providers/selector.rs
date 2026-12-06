@@ -7,11 +7,11 @@ use empack_core::{
 use reqwest::Url;
 
 /// Input syntax only. Eight-character slugs are still selectors until the provider answers.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct ProjectSelector {
     value: Selector,
 }
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Selector {
     Canonical(ProviderProjectId),
     Slug(ProviderKind, String),

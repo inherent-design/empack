@@ -56,6 +56,10 @@ A cache hit follows the same result-publication order as a worker completion. Su
 
 A structured log may retain detailed diagnostics with its own size/rotation policy. Do not convert every progress line into permanent operation history. Renderers can be slow or disconnected without controlling backend deadlines.
 
+Removal refusals distinguish `dependency-required` from `dependency-evidence-incomplete`. Their optional `related_selections` list contains the exact retained logical keys used by the planner; it is omitted when empty, and older diagnostic records without the field still decode. Unknown acknowledgement cannot override a known required edge. Human guidance names the affected selections and explains that `--forget` removes authoring roots while keeping installed content.
+
+Provider exact, selector, and version-only lookup failures retain validated request context on the original typed cause. Exact requests name both project and selection even when project metadata fails first; selector and version-only requests preserve their narrower knowledge without inventing a canonical project. The structured `acquisition-failed` diagnostic identifies the request in `object`, the requested metadata boundary in `expected`, and the safe catalog classification in `observed`. Headers, response bodies, credentials, and raw transport locators are excluded. Catalog error messages remain supplemental; classification never parses their wording. Search and compatibility-list lookup have their own request and diagnostic paths; these checks do not qualify every catalog operation or cache state.
+
 ## Decisions, restricted downloads, and continuation
 
 ### Decisions are typed and revision-bound

@@ -2759,6 +2759,28 @@
             "The selected dependency remains a direct URL with an accepted byte observation, not a manufactured provider pin or upgraded declared source assertion",
             "A read-only preview does not publish content; this live route remains required independently of controlled HTTP fixtures"
           ]
+        },
+        {
+          "id": "UX-014.catalog-request-diagnostics",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::providers::tests::catalog_failure_retains_exact_identity_record_and_safe_structured_facts",
+            "empack-lib::engine::providers::tests::catalog_selector_and_ownerless_failures_do_not_invent_project_identity",
+            "empack-lib::engine::providers::tests::transport_classifies_failures_and_never_follows_a_redirect_with_credentials"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Controlled HTTP failures preserve the original typed cause and exact requested project/selection, distinguish project from selection metadata and unknown-owner requests, release resource reservations, and exclude response bodies, credentials and transport locators from text and structured diagnostic facts",
+            "Repeated request failures preserve their own identity; no claim about persistent cache validity or real-provider availability follows from the controlled catalog fixture"
+          ]
         }
       ],
       "owner_now": [

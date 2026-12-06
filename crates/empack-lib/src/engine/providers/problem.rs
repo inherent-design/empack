@@ -1,7 +1,73 @@
-//! Safe provider-data diagnostics retain structural fields, never raw values.
+//! Provider diagnostics retain validated request identity and safe record fields.
 use super::CatalogError;
 use anyhow::Result;
 use serde::Serialize;
+
+/// Validated request inputs, distinct from untrusted provider response content.
+/// An exact selection remains named even if its preceding project request fails.
+#[derive(Debug, Clone)]
+pub enum CatalogRequest {
+    ProjectSelector(super::ProjectSelector),
+    Project(super::ResolvedPin),
+    Selection(super::ResolvedPin),
+    UnownedSelection(super::PinSelector),
+}
+impl CatalogRequest {
+    pub(in crate::engine) fn identity(&self) -> String {
+        use empack_core::{
+            identity::{PinSelector, ProviderProjectId},
+            model::ProviderKind,
+        };
+        let selected = |pin: &PinSelector| match pin {
+            PinSelector::ModrinthVersion(id) => id.to_string(),
+            PinSelector::CurseForgeFile(id) => id.to_string(),
+        };
+        match self {
+            Self::ProjectSelector(selector) => format!(
+                "{}:{}",
+                match selector.provider() {
+                    ProviderKind::Modrinth => "modrinth",
+                    ProviderKind::CurseForge => "curseforge",
+                },
+                selector.value()
+            ),
+            Self::Project(pin) | Self::Selection(pin) => format!(
+                "{}:{}@{}",
+                match pin.project {
+                    ProviderProjectId::Modrinth(_) => "modrinth",
+                    ProviderProjectId::CurseForge(_) => "curseforge",
+                },
+                pin.project,
+                selected(&pin.selection)
+            ),
+            Self::UnownedSelection(pin) => format!(
+                "{}:selection@{}",
+                match pin {
+                    PinSelector::ModrinthVersion(_) => "modrinth",
+                    PinSelector::CurseForgeFile(_) => "curseforge",
+                },
+                selected(pin)
+            ),
+        }
+    }
+    pub(in crate::engine) fn record(&self) -> &'static str {
+        match self {
+            Self::ProjectSelector(_) | Self::Project(_) => "provider project metadata",
+            Self::Selection(_) | Self::UnownedSelection(_) => "provider selection metadata",
+        }
+    }
+}
+impl std::fmt::Display for CatalogRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Could not read {} for {}",
+            self.record(),
+            self.identity()
+        )
+    }
+}
+impl std::error::Error for CatalogRequest {}
 
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "kebab-case")]
