@@ -1552,6 +1552,32 @@ fn publisher_player_roundtrip(root: &Path, after_install: impl FnOnce(&Path)) {
     // Refused high-sequence evidence must not poison the accepted replay floor.
     observe(&instance, &channel_b).success();
     installed(&instance, &a, b"1.0.0");
+    // A forensic saved B observation with an older floor is inspectable data,
+    // not another incoming offer. Selection must refuse without repairing it.
+    let subscription_path = instance.join(".empack/subscription.json");
+    let saved_b = fs::read(&subscription_path).unwrap();
+    let mut mismatched: serde_json::Value = serde_json::from_slice(&saved_b).unwrap();
+    mismatched["floor"]["sequence"] = 1.into();
+    fs::write(&subscription_path, serde_json::to_vec(&mismatched).unwrap()).unwrap();
+    let inconsistent = snapshot(root);
+    offline_command(&instance)
+        .args(["instance", "check", "--json"])
+        .assert()
+        .failure()
+        .stdout(contains("retained sequence floor"));
+    assert_eq!(snapshot(root), inconsistent);
+    offline_command(&instance)
+        .args(["--yes", "instance", "update"])
+        .arg(&envelope_b)
+        .assert()
+        .failure()
+        .stderr(contains(
+            "Saved channel observation does not match its retained sequence floor",
+        ));
+    assert_eq!(snapshot(root), inconsistent);
+    installed(&instance, &a, b"1.0.0");
+    observe(&instance, &channel_b).success();
+    assert_eq!(fs::read(&subscription_path).unwrap(), saved_b);
     // An explicit signed local source previews the saved offer offline. Neither
     // --yes nor a ready plan authorizes application or saves waiting work.
     let before_preview = snapshot(root);

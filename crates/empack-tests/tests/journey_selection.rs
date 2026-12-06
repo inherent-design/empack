@@ -717,6 +717,27 @@ fn journey_cli_migration_refuses_invalid_replacements_and_stale_evidence_without
 
     let command = || isolated_command(root, host.path());
     let args = ["migrate", "--minecraft", "1.21.2", "--loader", "vanilla"];
+    for prefix in [true, false] {
+        let before = snapshot(root).files;
+        let mut preview = command();
+        if prefix {
+            preview.arg("--dry-run");
+        }
+        preview
+            .args(args)
+            .args(["--json", "--replace", "missing=modrinth:Project2"]);
+        if !prefix {
+            preview.arg("--dry-run");
+        }
+        // Both placements must enter the same domain validation. This refusal
+        // needs neither provider transport nor project publication.
+        preview
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(predicates::str::contains("not an explicit dependency"));
+        assert_eq!(snapshot(root).files, before);
+    }
     for (extra, diagnostic) in [
         (
             vec!["--replace", "missing=modrinth:Project2"],
@@ -766,8 +787,7 @@ fn journey_cli_migration_refuses_invalid_replacements_and_stale_evidence_without
         assert_eq!(snapshot(root).files, before);
     }
     let before = snapshot(root).files;
-    // An explicitly false environment setting can satisfy Clap's presence rule;
-    // validate the actual mode too, before consulting the project or providers.
+    // Validate the effective value before consulting the project or providers.
     command()
         .env("EMPACK_DRY_RUN", "false")
         .args(args)

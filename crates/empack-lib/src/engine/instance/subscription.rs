@@ -77,11 +77,13 @@ impl SubscriptionRecord {
             })
             .collect()
     }
+    /// Reauthenticate the saved observation and its exact retained floor.
+    /// Incoming offers use `SubscriptionRequest::Observe` to advance that floor.
     pub fn authenticated_channel(
         &self,
         engine: &semver::Version,
     ) -> Result<release::trust::AuthenticatedChannel> {
-        self.trust()?.channel(
+        let channel = self.trust()?.channel(
             self.observed
                 .as_ref()
                 .context("Subscription has no authenticated observation")?
@@ -89,7 +91,12 @@ impl SubscriptionRecord {
             &self.channel,
             engine,
             self.floor.as_ref(),
-        )
+        )?;
+        ensure!(
+            self.floor.as_ref() == Some(channel.floor()),
+            "Saved channel observation does not match its retained sequence floor (.empack/subscription.json)"
+        );
+        Ok(channel)
     }
     pub fn trust(&self) -> Result<PublisherTrust> {
         PublisherTrust::enroll(self.pack.clone(), &self.url, self.verifying_keys()?)
@@ -350,6 +357,97 @@ pub(super) fn asset_url(base: &reqwest::Url, path: &str) -> Result<String> {
         }
     }
     Ok(url.to_string())
+}
+
+#[cfg(test)]
+mod saved_observation_tests {
+    use super::*;
+    use crate::engine::release::trust::{ChannelDocument, ChannelRelease, EnvelopeKind, sign};
+    use ed25519_dalek::SigningKey;
+
+    #[test]
+    fn saved_observation_is_exact_while_incoming_offers_can_advance() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../spec/subscription/cases.json"))
+                .unwrap();
+        assert_eq!(cases["schema"], 1);
+        let signer = SigningKey::from_bytes(&[11; 32]);
+        let other = SigningKey::from_bytes(&[12; 32]);
+        let payload = ChannelDocument {
+            schema: 2,
+            pack: "fixture".into(),
+            channel: "stable".into(),
+            sequence: 2,
+            minimum_engine: ">=0.8.0-beta".into(),
+            release: ChannelRelease {
+                id: "b".repeat(64),
+                url: "https://publisher.test/releases/b.json".into(),
+                maximum_bytes: 1024,
+            },
+        }
+        .encode()
+        .unwrap();
+        let envelope = sign(EnvelopeKind::Channel, &payload, &[&signer]).unwrap();
+        let exact = SequenceFloor {
+            pack: "fixture".into(),
+            origin: "https://publisher.test".into(),
+            channel: "stable".into(),
+            sequence: 2,
+            payload: release::hash(&payload),
+        };
+        for case in cases["cases"].as_array().unwrap() {
+            let id = case["id"].as_str().unwrap();
+            let mut floor = exact.clone();
+            match case["floor"].as_str().unwrap() {
+                "exact" | "none" => {}
+                "older" => floor.sequence = 1,
+                "other-payload" => floor.payload = "a".repeat(64),
+                "higher" => floor.sequence = 3,
+                "other-origin" => floor.origin = "https://elsewhere.test".into(),
+                "other-pack" => floor.pack = "another-pack".into(),
+                value => panic!("Unsupported contract floor: {value}"),
+            }
+            let floor = (case["floor"] != "none").then_some(floor);
+            let keys = match case["keys"].as_str().unwrap() {
+                "trusted" => vec![release::hex(signer.verifying_key().as_bytes())],
+                "other" => vec![release::hex(other.verifying_key().as_bytes())],
+                "none" => vec![],
+                value => panic!("Unsupported contract keys: {value}"),
+            };
+            let record = SubscriptionRecord {
+                schema: 1,
+                root: "fixture-root".into(),
+                pack: "fixture".into(),
+                channel: "stable".into(),
+                url: "https://publisher.test/stable.json".into(),
+                keys,
+                floor,
+                observed: case["observed"]
+                    .as_bool()
+                    .unwrap()
+                    .then(|| String::from_utf8(envelope.clone()).unwrap()),
+            };
+            let version = if case["compatible"].as_bool().unwrap() {
+                crate::engine::compatibility_version()
+            } else {
+                "0.1.0"
+            };
+            let version = semver::Version::parse(version).unwrap();
+            let incoming = record.trust().and_then(|trust| {
+                trust.channel(&envelope, "stable", &version, record.floor.as_ref())
+            });
+            assert_eq!(
+                incoming.is_ok(),
+                case["incoming"].as_bool().unwrap(),
+                "incoming: {id}"
+            );
+            assert_eq!(
+                record.authenticated_channel(&version).is_ok(),
+                case["saved"].as_bool().unwrap(),
+                "saved: {id}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,9 @@
 use super::*;
 const ASSOCIATION: &str = "root-identity.json";
 const ASSOCIATION_LIMIT: u64 = 1024;
-const LOOKUP_ENTRIES: usize = 4096;
+// Bound the candidates for this physical identity, not unrelated projects,
+// creation indexes, or completed history in the shared host directory.
+const LOOKUP_MATCHES: usize = 4096;
 
 /// Coordinates for records we cannot safely associate with a project. They grant
 /// no read, adoption or recovery authority over the records themselves.
@@ -108,11 +110,8 @@ impl Publisher {
         let suffix = format!("-{suffix}");
         let mut selected = None;
         let mut unresolved = Vec::new();
-        for (index, entry) in self.host.entries()?.enumerate() {
-            ensure!(
-                index < LOOKUP_ENTRIES,
-                "Native state lookup exceeds entry limit"
-            );
+        let mut matches_seen = 0;
+        for entry in self.host.entries()? {
             let entry = entry?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else {
@@ -121,6 +120,11 @@ impl Publisher {
             if !name.starts_with("project-") || !name.ends_with(&suffix) {
                 continue;
             }
+            ensure!(
+                matches_seen < LOOKUP_MATCHES,
+                "Native state lookup exceeds matching identity limit"
+            );
+            matches_seen += 1;
             // Never follow links while searching another root's private state.
             let directory = self
                 .host

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "cases": [
+    {"id": "text-apply", "json": false, "preview": false, "allowed": true},
+    {"id": "text-preview", "json": false, "preview": true, "allowed": true},
+    {"id": "json-apply-refuses", "json": true, "preview": false, "allowed": false},
+    {"id": "json-preview", "json": true, "preview": true, "allowed": true}
+  ]
+}

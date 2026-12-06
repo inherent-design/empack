@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "source": {
+    "repository": "https://github.com/inherent-design/rules",
+    "revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "applications/empack/Channels.lean",
+        "sha256": "e5f25f5b46b96d2b1e64bc8598cca6465bde326a6a18b9696f68ee215dfdd846"
+      },
+      {
+        "path": "applications/empack/Channels.bend",
+        "sha256": "33958d818946729d88e679e4699c02e78a33aee24452b6221a6baef56cb0b394"
+      },
+      {
+        "path": "scripts/setup-tools.py",
+        "sha256": "f6d6da840737c43178ffee6d42c43613e942eb177b385cd196e3cca027fdf2e3"
+      },
+      {
+        "path": "toolchain.json",
+        "sha256": "8c90d390df6d425f3fa5e6676946ee783beb862a75e00abc8ed3792e336b1abb"
+      }
+    ]
+  },
+  "adopted": "Typed sequence-floor admission and saved-observation exactness, independently adapted into maintained empack specifications. Tool pins/installer adapted from the same revision. Historical probes, captures, diagnostic adapters, broader models, and their claims remain in rules.",
+  "contract": "subscription/Contract.lean",
+  "model": "subscription/Contract.bend",
+  "fixtures": "subscription/cases.json",
+  "implementation": "crates/empack-lib/src/engine/instance/subscription.rs",
+  "requirement": "UX-058",
+  "migration": {
+    "contract": "migration/Contract.lean",
+    "model": "migration/Contract.bend",
+    "fixtures": "migration/cases.json",
+    "provenance": "Newly authored 0.8.9 desired mode contract;historical parser observation remains in rules.",
+    "implementation": "crates/empack-lib/src/application/engine_host/cli/migration.rs",
+    "requirement": "UX-033"
+  },
+  "publication": {
+    "contract": "publication/Contract.lean",
+    "model": "publication/Contract.bend",
+    "fixtures": "publication/cases.json",
+    "provenance": "Newly authored0.8.9 desired model; historical GC/recovery/source-capacity semantics remain in rules at the source revision above. No native/crypto/IO refinement is implied.",
+    "comparison_sources": [
+      {
+        "path": "common/Lifecycle.lean",
+        "sha256": "c50244b60f0eced63a3219725791a1deff5697db29e7b8d5db1ab43389fe4483"
+      },
+      {
+        "path": "applications/empack/Recovery.lean",
+        "sha256": "8adb35a72a77f4906832e492d1a0e9ca4e9765431ee93b0bb0105d98bd89c4c5"
+      },
+      {
+        "path": "applications/empack/RootState.lean",
+        "sha256": "3e9e033e5f4aa6aed6be7e074d8747d71f88328eeb09b01e5ecd9b45afa3eaf3"
+      }
+    ],
+    "implementation": "crates/empack-lib/src/engine/publication.rs",
+    "requirement": "UX-078",
+    "qualification": "General list-root safety/conditional progress/basic ledger laws and finite policy/admission projection only;complete production retirement/budget/native gates pending."
+  }
+}

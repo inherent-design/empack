@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn unrelated_history_does_not_exhaust_exact_native_root_lookup() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let key = publisher.bound_root_key(&root).unwrap();
+    for index in 0..4097 {
+        publisher
+            .host
+            .write(format!("unrelated-history-{index}"), b"")
+            .unwrap();
+    }
+    assert_eq!(publisher.bound_root_key(&root).unwrap(), key);
+    assert!(publisher.find_project_state(&root).unwrap().is_none());
+    // A real association must still be found, with every unrelated entry kept.
+    publisher.retain_root_association(&root).unwrap();
+    assert_eq!(publisher.bound_root_key(&root).unwrap(), key);
+    assert!(publisher.find_project_state(&root).unwrap().is_some());
+    assert!(publisher.host.exists("unrelated-history-4096"));
+}
+
+#[test]
 fn native_root_associations_render_untrusted_paths_as_data() {
     let error = UnassociatedState {
         project: "/project 日本\nfalse heading".into(),

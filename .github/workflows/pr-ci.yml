@@ -82,6 +82,22 @@ jobs:
           name: verification-tooling-inventory
           path: target/verification-inventory/
           if-no-files-found: error
+      - uses: actions/cache@v5
+        with:
+          path: target/spec-tools
+          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('spec/toolchain.json') }}
+      - run: python3 scripts/setup-spec-tools.py
+      - name: Check maintained specifications
+        env:
+          LEAN: ${{ github.workspace }}/target/spec-tools/lean-4.34.0-linux/bin/lean
+          BEND: ${{ github.workspace }}/target/spec-tools/bend/bin/bend
+        run: python3 scripts/verify.py specifications --output target/verification-specifications
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verification-specifications
+          path: target/verification-specifications/
+          if-no-files-found: error
       - run: python3 scripts/check-docs.py README.md CONTRIBUTING.md docs tests/verification tests/fixtures
       - run: python3 scripts/verify.py schema --output target/verification-schema
       - uses: actions/upload-artifact@v7

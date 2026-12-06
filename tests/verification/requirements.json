@@ -5673,6 +5673,25 @@
       "variant_axes": "",
       "cases": [
         {
+          "id": "UX-033.global-preview-placement",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::cli::consumer_cli_tests::migration_preview_flag_has_equivalent_global_placements"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Global --dry-run before, within, or after migrate arguments yields the same structured preview mode; actual application rejects structured output without effective preview, including EMPACK_DRY_RUN=false. Maintained mode contracts/fixtures are checked separately (spec/README.md)."
+          ]
+        },
+        {
           "id": "UX-033.populated-host-candidate",
           "boundary": "H",
           "test_ids": [
@@ -10888,7 +10907,8 @@
             "Wrong signer, modified signed payload and zero sequence are refused with specific diagnostics; signed channels contain no calendar expiry",
             "Each refusal preserves the entire installed instance and durable subscription bytes/attributes; a subsequent lower valid sequence remains admissible",
             "Authenticated observation persists before content application; a managed-file conflict preserves the completed installation and observation",
-            "Rollback retains the accepted floor and a replay is refused with a sequence diagnostic without changing the instance"
+            "Rollback retains the accepted floor and a replay is refused with a sequence diagnostic without changing the instance",
+            "A correctly signed saved sequence2 paired with a manually mismatched sequence1 floor refuses ordinary update without changing the fixture; explicit observation restores the exact pair and permits the original update workflow."
           ]
         },
         {
@@ -10897,7 +10917,8 @@
           "test_ids": [
             "empack-lib::engine::release::tests::channel_rejects_wrong_subscription_origin_and_bound_overflow",
             "empack-lib::engine::release::tests::channel_floor_prevents_replay_and_equivocation_without_blocking_retries",
-            "empack-lib::engine::release::tests::channel_offers_have_no_calendar_expiry_or_renewal"
+            "empack-lib::engine::release::tests::channel_offers_have_no_calendar_expiry_or_renewal",
+            "empack-lib::engine::instance::subscription::saved_observation_tests::saved_observation_is_exact_while_incoming_offers_can_advance"
           ],
           "required_platforms": [
             "linux",
@@ -10911,7 +10932,8 @@
           "assertions": [
             "Schema2 channels have no calendar expiry or wall-clock input, unchanged signed observations remain usable without renewal, and obsolete expiry fields/schema are refused rather than silently adopted",
             "Correctly signed wrong pack/channel and cross-origin release pointers are refused; selected release acquisition remains bounded",
-            "Lower sequences and changed payload at the accepted sequence are refused while identical observation retries remain admissible"
+            "Lower sequences and changed payload at the accepted sequence are refused while identical observation retries remain admissible",
+            "Saved observations require exact authenticated binding, sequence, and payload agreement with the retained floor; incoming offers may advance an older floor. Missing or mismatched saved floors refuse before selection, while explicit reobservation can restore a valid pair. The maintained Bend/Lean contract and twelve authored fixtures are checked separately from Rust and host effects (spec/README.md)."
           ]
         },
         {
@@ -14461,7 +14483,8 @@
           "test_ids": [
             "empack-lib::engine::publication::tests::root_state::native_root_associations_recover_original_state_without_moving_locks",
             "empack-lib::engine::publication::tests::root_state::native_root_associations_preserve_runtime_evidence_and_refuse_unassociated_state",
-            "empack-lib::engine::publication::tests::root_state::native_root_associations_reject_corrupt_foreign_and_duplicate_claims_without_effects"
+            "empack-lib::engine::publication::tests::root_state::native_root_associations_reject_corrupt_foreign_and_duplicate_claims_without_effects",
+            "empack-lib::engine::publication::tests::root_state::unrelated_history_does_not_exhaust_exact_native_root_lookup"
           ],
           "required_platforms": [
             "linux",
@@ -14476,7 +14499,8 @@
             "A controlled prior-device host-state fixture remains discoverable through its persistent root association",
             "Recovery and runtime evidence retain their original physical coordination files; no replacement state directory is created",
             "Unassociated legacy candidates fail explicitly instead of disappearing; acknowledgment requires the selected retained runtime evidence",
-            "Malformed, oversized, relocated, foreign and duplicate associations refuse reads and publication without changing author bytes, metadata or neighboring files"
+            "Malformed, oversized, relocated, foreign and duplicate associations refuse reads and publication without changing author bytes, metadata or neighboring files",
+            "More than4096 unrelated host entries cannot exhaust lookup for a missing or associated exact root; unrelated bytes remain untouched and matching duplicate/unknown safeguards remain required"
           ]
         },
         {
@@ -17415,6 +17439,26 @@
             "Automated and unknown cases cannot be excluded through environment deferrals",
             "Separately approved v0.8.5, v0.8.6 and v0.8.7 manual scopes each require Mac managed Prism/server observations for both products; missing records block, supplied failures remain failures, and the scope never rolls forward",
             "The separately approved v0.8.8 scope requires Mac managed and standalone server console/GUI observations for both products; automated variants stay required, missing records block, supplied failures remain failures, and the scope never rolls forward"
+          ]
+        },
+        {
+          "id": "UX-088.publication-specification-result-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_publication_policy_and_accounting_fields_cannot_be_dropped_or_relabelled"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Each of six measured policy/accounting fields is compared independently with authored expected results",
+            "Unknown phases/positions, mistyped booleans, negative or out-of-range counts, extra fields and malformed results refuse evidence admission",
+            "This tooling case does not qualify physical retirement, actual roots, cryptography or filesystem effects"
           ]
         }
       ],

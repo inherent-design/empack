@@ -1,0 +1,24 @@
+# Maintained specifications
+
+Empack owns these development contracts, executable bounded models, and small regression fixtures. They are checked without a sibling checkout, private capture, or proof runtime in the shipped product. [Adoption provenance](adoption.json) identifies the selected research revision, original source hashes, license, and deliberately limited adaptation.
+
+The expanded [publication, custody, and retirement contract](publication/README.md) selects durable storage bounds, terminal discharge, conditional reclamation progress, compatibility, and native refinement obligations. Its maintained Lean model proves root safety, idempotent retirement, conditional retirement progress, and basic reservation/charge bounds. The Bend model and eighteen independently authored cases compare payload needs and admission decisions. Complete native root discovery, measured bytes, token ownership, physical cleanup, restart, and concurrency refinement remain implementation gates; the existing subscription/migration checks do not cover them by implication.
+
+The [subscription contract](subscription/Contract.lean) distinguishes incoming offer admission from saved observation revalidation. An incoming authenticated, compatible offer may advance an older floor. A saved observation requires exact binding, sequence, and signed payload agreement with its retained floor, current trust, and current engine compatibility. Structural decoding remains available for inspection. A rejected saved pair never authorizes clearing or lowering its floor; explicit observation authenticates an offered replacement through the normal path.
+
+Lean proves general invariants over typed bindings and natural-number identities. The [Bend model](subscription/Contract.bend) checks corresponding laws and executes the [twelve authored cases](subscription/cases.json). Authentication, URL/schema validity, cryptography, engine compatibility, and host authority are admitted witnesses in these small models. The Rust regression exercises actual signatures and the production helper using the same independently authored expected outcomes. Engine and ordinary CLI workflows separately check persistence, refusal effects, repair, and continuation. Model agreement establishes none of those host effects by itself.
+
+Run the fixed selection through the existing verification runner:
+
+```sh
+python3 scripts/setup-spec-tools.py
+LEAN="$PWD/target/spec-tools/lean-4.34.0-linux/bin/lean" \
+BEND="$PWD/target/spec-tools/bend/bin/bend" \
+python3 scripts/verify.py specifications
+```
+
+The example selects Linux x64; use the installed Lean directory for the current host (`darwin_aarch64`, `darwin`, or `linux_aarch64` for the other admitted hosts). The checksum-pinned installer supports macOS and Linux x64/arm64 and an optional read-only archive cache. Existing matching tools can instead be selected through `LEAN` and `BEND`; the runner checks reported versions and records executable hashes. Native Windows Rust/product checks remain separate; no Windows proof-tool installation is claimed.
+
+The [migration mode contract](migration/Contract.lean) and [Bend model](migration/Contract.bend) require preview for structured migration reports while preserving text application. Four authored mode combinations are shared with the production application regression. Equal effective modes admit equal outcomes; actual parser tests establish propagation of the global flag before, within, and after subcommand arguments. CLI refusals separately establish empty JSON stdout, diagnostics, and unchanged fixture state. These models do not implement Clap, environment precedence, provider resolution, or filesystem publication.
+
+Every attempt retains its source snapshot, input and tool hashes, proof logs, measured model outputs, and changed-outcome control under `target/verification`. A missing tool, failed proof, changed source, empty/unknown fixture, or differing model result fails the selection. A passing specification receipt is development evidence, not candidate, platform, consumer, or release qualification. Applicable Rust/API/CLI tests and release gates remain mandatory.

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "cases": [
+    {"id":"exact","floor":"exact","keys":"trusted","observed":true,"compatible":true,"incoming":true,"saved":true},
+    {"id":"older-floor","floor":"older","keys":"trusted","observed":true,"compatible":true,"incoming":true,"saved":false},
+    {"id":"same-sequence-other-payload","floor":"other-payload","keys":"trusted","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"higher-floor","floor":"higher","keys":"trusted","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"missing-floor","floor":"none","keys":"trusted","observed":true,"compatible":true,"incoming":true,"saved":false},
+    {"id":"revoked","floor":"exact","keys":"none","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"replaced-key","floor":"exact","keys":"other","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"other-origin","floor":"other-origin","keys":"trusted","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"other-pack","floor":"other-pack","keys":"trusted","observed":true,"compatible":true,"incoming":false,"saved":false},
+    {"id":"missing-observation","floor":"exact","keys":"trusted","observed":false,"compatible":true,"incoming":true,"saved":false},
+    {"id":"unobserved-enrollment","floor":"none","keys":"trusted","observed":false,"compatible":true,"incoming":true,"saved":false},
+    {"id":"incompatible-engine","floor":"exact","keys":"trusted","observed":true,"compatible":false,"incoming":false,"saved":false}
+  ]
+}

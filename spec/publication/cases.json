@@ -1,0 +1,383 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "prepared-original",
+      "phase": "prepared",
+      "position": "original",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 4,
+      "reserved": 2,
+      "limit": 10,
+      "request": 4,
+      "consume": 2,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "entered-original",
+      "phase": "entered",
+      "position": "original",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 4,
+      "reserved": 2,
+      "limit": 10,
+      "request": 5,
+      "consume": 3,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "target-observed-still-unsettled",
+      "phase": "entered",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 4,
+      "reserved": 2,
+      "limit": 10,
+      "request": 0,
+      "consume": 0,
+      "expected": [
+        false,
+        true,
+        true,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "settled-releases-unneeded",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 10,
+      "reserved": 0,
+      "limit": 10,
+      "request": 1,
+      "consume": 1,
+      "expected": [
+        false,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "settled-rollback-pin",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": true,
+      "afterPinned": false,
+      "stored": 10,
+      "reserved": 0,
+      "limit": 10,
+      "request": 0,
+      "consume": 0,
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "settled-reader-pin",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": true,
+      "stored": 0,
+      "reserved": 0,
+      "limit": 0,
+      "request": 0,
+      "consume": 0,
+      "expected": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "settled-both-held",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": true,
+      "afterPinned": true,
+      "stored": 1,
+      "reserved": 1,
+      "limit": 2,
+      "request": 0,
+      "consume": 1,
+      "expected": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "unknown-root-coverage",
+      "phase": "settled",
+      "position": "target",
+      "complete": false,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 1,
+      "reserved": 1,
+      "limit": 1,
+      "request": 0,
+      "consume": 1,
+      "expected": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "id": "restoring-original",
+      "phase": "restoring",
+      "position": "original",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 0,
+      "reserved": 4,
+      "limit": 4,
+      "request": 1,
+      "consume": 4,
+      "expected": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "id": "restoring-target",
+      "phase": "restoring",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": true,
+      "stored": 0,
+      "reserved": 4,
+      "limit": 4,
+      "request": 0,
+      "consume": 5,
+      "expected": [
+        false,
+        true,
+        false,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "id": "uncertain-original",
+      "phase": "uncertain",
+      "position": "original",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 2,
+      "reserved": 2,
+      "limit": 4,
+      "request": 0,
+      "consume": 2,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "uncertain-target",
+      "phase": "uncertain",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 2,
+      "reserved": 2,
+      "limit": 4,
+      "request": 1,
+      "consume": 2,
+      "expected": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "id": "foreign-visible-bytes",
+      "phase": "uncertain",
+      "position": "other",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 0,
+      "reserved": 0,
+      "limit": 4,
+      "request": 4,
+      "consume": 0,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "missing-visible-target",
+      "phase": "entered",
+      "position": "missing",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 0,
+      "reserved": 0,
+      "limit": 4,
+      "request": 5,
+      "consume": 1,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "persisted-reservation-exact-capacity",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 3,
+      "reserved": 5,
+      "limit": 12,
+      "request": 4,
+      "consume": 5,
+      "expected": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "persisted-reservation-no-oversubscription",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 3,
+      "reserved": 5,
+      "limit": 12,
+      "request": 5,
+      "consume": 6,
+      "expected": [
+        false,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "large-admitted-integers",
+      "phase": "settled",
+      "position": "target",
+      "complete": true,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 32767,
+      "reserved": 32768,
+      "limit": 65535,
+      "request": 0,
+      "consume": 32768,
+      "expected": [
+        false,
+        false,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "empty-store-is-not-unknown-coverage",
+      "phase": "prepared",
+      "position": "missing",
+      "complete": false,
+      "beforePinned": false,
+      "afterPinned": false,
+      "stored": 0,
+      "reserved": 0,
+      "limit": 65535,
+      "request": 65535,
+      "consume": 0,
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        true,
+        true
+      ]
+    }
+  ]
+}

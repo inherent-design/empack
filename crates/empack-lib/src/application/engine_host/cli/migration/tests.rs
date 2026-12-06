@@ -53,6 +53,26 @@ async fn execute(
 }
 #[tokio::test]
 async fn host_runtime_migration_plan_and_apply_share_candidate() {
+    let cases: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../spec/migration/cases.json"
+    )))
+    .unwrap();
+    for case in cases["cases"].as_array().unwrap() {
+        let mut options = args();
+        options.json = case["json"].as_bool().unwrap();
+        let mode = if case["preview"].as_bool().unwrap() {
+            ApplicationMode::Preview
+        } else {
+            ApplicationMode::Apply
+        };
+        assert_eq!(
+            MigrationOptions::parse(options, mode).is_ok(),
+            case["allowed"].as_bool().unwrap(),
+            "{}",
+            case["id"]
+        );
+    }
     let mut structured = args();
     structured.json = true;
     let error = MigrationOptions::parse(structured, ApplicationMode::Apply)

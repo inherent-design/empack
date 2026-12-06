@@ -46,7 +46,9 @@ pub struct MigrationArgs {
     #[arg(long = "replace", value_name = "KEY=PROVIDER:ID")]
     pub replacements: Vec<String>,
     /// Print a structured native preview (requires --dry-run)
-    #[arg(long, requires = "dry_run")]
+    // The application checks the effective mode. A Clap presence dependency
+    // incorrectly rejects global --dry-run supplied before this subcommand.
+    #[arg(long)]
     pub json: bool,
     /// Acquire referenced content; missing files can be resumed through pending
     #[arg(long)]
@@ -1999,6 +2001,48 @@ fn adoption_source_choices_are_explicit_and_cannot_mix_with_tracked_keys() {
 #[cfg(test)]
 mod consumer_cli_tests {
     use super::*;
+    #[test]
+    fn migration_preview_flag_has_equivalent_global_placements() {
+        for arguments in [
+            vec![
+                "empack",
+                "--dry-run",
+                "migrate",
+                "--minecraft",
+                "1.21.2",
+                "--loader",
+                "vanilla",
+                "--json",
+            ],
+            vec![
+                "empack",
+                "migrate",
+                "--dry-run",
+                "--minecraft",
+                "1.21.2",
+                "--loader",
+                "vanilla",
+                "--json",
+            ],
+            vec![
+                "empack",
+                "migrate",
+                "--minecraft",
+                "1.21.2",
+                "--loader",
+                "vanilla",
+                "--json",
+                "--dry-run",
+            ],
+        ] {
+            let parsed = Cli::try_parse_from(&arguments).expect("global preview placement");
+            assert!(parsed.config.dry_run, "{arguments:?}");
+            assert!(matches!(
+                parsed.command,
+                Some(Commands::Migrate(MigrationArgs { json: true, .. }))
+            ));
+        }
+    }
     #[test]
     fn update_requires_one_scope_and_explicit_apply() {
         for arguments in [

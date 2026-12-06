@@ -56,6 +56,8 @@ Write complete, direct sentences. Avoid hype, em dashes and fragment-heavy prose
 
 ## Fixtures and releases
 
+Maintained [Bend/Lean specifications](spec/README.md) define selected domain contracts. Change relevant contracts, authored fixtures, and actual Rust/public-caller regressions together. `python3 scripts/verify.py specifications` checks the models independently of product and native qualification; see the specification guide for pinned tool setup.
+
 Provider contracts use bounded local HTTP fixtures; opt-in live suites verify current provider behavior. Keep source assertions and environment semantics in fixtures rather than recording credentials or maintaining unused response archives.
 
 Release builds derive their version from the release tag. Git-cliff generates GitHub release notes from commits; release automation does not write historical changelogs back into the source tree.
