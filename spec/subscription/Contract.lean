@@ -25,6 +25,35 @@ def incoming (authenticated compatible : Bool) (candidate : Floor) (floor : Opti
 def saved (authenticated compatible observed : Bool) (candidate : Floor) (floor : Option Floor) : Bool :=
   incoming authenticated compatible candidate floor && observed && floor == some candidate
 
+/-- Publisher ordering authenticates the previous pointer without requiring its
+    old engine requirement to remain eligible. At an equal sequence, exact payload
+    identity, rather than decoded document equality, is the shared retry contract. -/
+def publisherRetry (candidate prior : Floor) : Bool :=
+  candidate.binding == prior.binding &&
+    (decide (prior.sequence < candidate.sequence) ||
+      (prior.sequence == candidate.sequence && prior.payload == candidate.payload))
+theorem publisher_retry_matches_eligible_subscriber (candidate prior : Floor)
+    (binding : prior.binding = candidate.binding) :
+    publisherRetry candidate prior = incoming true true candidate (some prior) := by
+  by_cases advanced : prior.sequence < candidate.sequence
+  · simp [publisherRetry, incoming, floorAdmits, binding, advanced,
+      Nat.le_of_lt advanced, Nat.ne_of_lt advanced]
+  · by_cases equal : prior.sequence = candidate.sequence
+    · simp [publisherRetry, incoming, floorAdmits, binding, equal]
+    · have not_le : ¬prior.sequence ≤ candidate.sequence := by
+        intro h
+        exact advanced (Nat.lt_of_le_of_ne h equal)
+      simp [publisherRetry, incoming, floorAdmits, binding, advanced, equal, not_le]
+theorem equal_sequence_retry_requires_payload (candidate prior : Floor)
+    (binding : prior.binding = candidate.binding) (sequence : prior.sequence = candidate.sequence) :
+    publisherRetry candidate prior = (prior.payload == candidate.payload) := by
+  simp [publisherRetry, binding, sequence]
+theorem exact_publisher_retry (candidate : Floor) : publisherRetry candidate candidate = true := by
+  simp [publisherRetry]
+theorem publisher_may_advance (candidate prior : Floor)
+    (binding : prior.binding = candidate.binding) (sequence : prior.sequence < candidate.sequence) :
+    publisherRetry candidate prior = true := by simp [publisherRetry, binding, sequence]
+
 theorem saved_has_exact_floor (auth compat observed : Bool) (candidate : Floor) (floor : Option Floor)
     (h : saved auth compat observed candidate floor = true) : floor = some candidate := by
   simp_all [saved]

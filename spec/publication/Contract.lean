@@ -13,6 +13,22 @@ def needsAfter (phase : Phase) (position : Position) : Bool :=
   phase != .settled && position != .target && phase != .restoring
 def needsBefore (phase : Phase) : Bool := phase != .settled
 
+/-- Native reconciliation classifies ORIGINAL/TARGET before this projection.
+    Preparing restoration verifies only an original image that must be copied;
+    absence of an original can mean removing an entered creation instead. -/
+def restorePreview (position : Position) (originalPresent originalValid : Bool) : Bool :=
+  (position == .original || position == .target) &&
+    (position != .target || !originalPresent || originalValid)
+theorem noop_restore_needs_no_image (present valid : Bool) :
+    restorePreview .original present valid = true := by simp [restorePreview]
+theorem needed_corrupt_original_refuses : restorePreview .target true false = false := rfl
+theorem removing_created_target_needs_no_original (valid : Bool) :
+    restorePreview .target false valid = true := by simp [restorePreview]
+theorem unknown_target_refuses_restore (present valid : Bool) :
+    restorePreview .other present valid = false := by simp [restorePreview]
+theorem unexplained_missing_target_refuses_restore (present valid : Bool) :
+    restorePreview .missing present valid = false := by simp [restorePreview]
+
 theorem forward_before_needs_candidate : needsAfter .entered .original = true := rfl
 theorem target_needs_no_forward_copy (phase : Phase) : needsAfter phase .target = false := by
   simp [needsAfter]

@@ -32,6 +32,22 @@ def current() -> Floor:
  Floor{Binding{1n,1n,1n},2n,1n}
 def bits(a:Bool,b:Bool) -> String:
  Bool.pick(String,a,"true","false") ++ "," ++ Bool.pick(String,b,"true","false")
+# Sequence comparisons and exact authenticated hash equality are admitted
+# observations here. Lean separately proves the arbitrary-Nat ordering relation.
+def publisher_retry(advanced:Bool,same_sequence:Bool,exact_payload:Bool) -> Bool:
+ Bool.or(advanced,Bool.and(same_sequence,exact_payload))
+law same_sequence_uses_payload_identity:
+ for exact:Bool
+ {publisher_retry(False{},True{},exact) == exact : Bool}
+def same_sequence_uses_payload_identity(exact): {==}
+law older_sequence_cannot_retry:
+ for exact:Bool
+ {publisher_retry(False{},False{},exact) == False{} : Bool}
+def older_sequence_cannot_retry(exact): {==}
+law higher_sequence_may_change_payload:
+ for exact:Bool
+ {publisher_retry(True{},False{},exact) == True{} : Bool}
+def higher_sequence_may_change_payload(exact): {==}
 law no_authentication:
  for compatible: Bool
  for observed: Bool

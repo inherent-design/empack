@@ -10,6 +10,9 @@
     "aarch64-unknown-linux-gnu": "linux"
   },
   "tests": [
+    {"id": "empack-tests::cli_recovery::cli_restore_preparation_refuses_needed_invalid_images_before_approval", "binary": "empack-tests::cli_recovery", "binary_name": "cli_recovery", "boundary": "X", "api": "CLI", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
+    {"id": "empack-lib::engine::publication::tests::restore_preparation_verifies_needed_before_images_without_creating_scratch", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "N", "api": "PUB", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
+    {"id": "empack-lib::engine::publication::tests::approved_restore_rechecks_a_before_image_changed_after_preview", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "N", "api": "PUB", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-lib::engine::runtime::tests::escaped_progress_reporters_cannot_present_work_after_terminal_completion", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "H", "api": "LIFE", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-core::removal::diagnostic_tests::refusal_names_evidence_and_distinguishes_safe_choices", "binary": "empack-core", "binary_name": "empack_core", "boundary": "U", "api": "DEP", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},
     {"id": "empack-lib::engine::api::addition_tests::forgotten_exact_selection_can_restore_its_author_root_without_update_permission", "binary": "empack-lib", "binary_name": "empack_lib", "boundary": "H", "api": "DEP", "platforms": ["linux", "macos", "windows"], "ignored": false, "test_features": ["minimal", "all"]},

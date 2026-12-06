@@ -75,7 +75,7 @@ The journal gives recoverability, not all-at-once visibility across multiple fil
 
 ### Recovery policy
 
-Prefer a deterministic roll-forward of a verified candidate when its source expectations and candidate data still hold. Restore before-images only where current files match the journal's own applied state; never overwrite a user's subsequent unrelated edit in the name of rollback.
+Prefer a deterministic roll-forward of a verified candidate when its source expectations and candidate data still hold. Restore before-images only where current files match the journal's own applied state; never overwrite a user's subsequent unrelated edit in the name of rollback. Restoration preparation reads and verifies every original image it will need to copy before requesting approval, using bounded, no-follow reads. It reports the operation, image role, target, and expected content on refusal without allocating restore scratch. A target already at its original state needs no copy; a corrupt or missing unused image therefore does not block a no-op restoration. Execution still reopens and verifies needed bytes after approval. A later change can refuse execution while leaving retained private scratch, and does not authorize replacing the target or declaring recovery complete. The newly added preparation reads honor the owning worker's cancellation token; publication effects retain their existing recovery-boundary cancellation policy.
 
 Recovery reconciles file changes, not replay of arbitrary external installers. Staging subprocesses may be rerun in a new attempt before publication, but a journal should not re-execute unbounded external side effects because it lacks a completion marker.
 

@@ -1458,6 +1458,141 @@ fn restoration_preserves_conflicting_user_edits_and_corrupt_before_images() {
     }
 }
 
+#[test]
+fn restore_preparation_verifies_needed_before_images_without_creating_scratch() {
+    for entered in [false, true] {
+        for missing in [false, true] {
+            let project = tempfile::tempdir().unwrap();
+            fixture(project.path());
+            let state = tempfile::tempdir().unwrap();
+            let publisher = Publisher::open(&state.path().join("private")).unwrap();
+            let root = ProjectReadRoot::open(project.path()).unwrap();
+            assert!(
+                publisher
+                    .publish_with_hook(
+                        &root,
+                        prepare(&root),
+                        &Cancellation::default(),
+                        &mut |point| {
+                            let stop = if entered {
+                                PublicationPoint::TargetChanged
+                            } else {
+                                PublicationPoint::IntentDurable
+                            };
+                            if point == stop {
+                                anyhow::bail!("Owned interruption");
+                            }
+                            Ok(())
+                        },
+                    )
+                    .is_err()
+            );
+            let slot = publisher.project_state(&root).unwrap();
+            let journal = load_journal(&slot).unwrap().unwrap();
+            let retained = slot.open_dir_nofollow(&journal.operation).unwrap();
+            if missing {
+                retained.remove_file("before-0").unwrap();
+            } else {
+                retained.write("before-0", b"corrupted!").unwrap();
+            }
+            let project_before = crate::test_support::file_bytes(project.path());
+            let private_before = crate::test_support::file_bytes(state.path());
+            let prepared = publisher.prepare_recovery(&root, RecoveryAction::Restore);
+            assert_eq!(
+                prepared.is_ok(),
+                !entered,
+                "Needed invalid image must refuse; no-op must not require it"
+            );
+            assert_eq!(
+                crate::test_support::file_bytes(project.path()),
+                project_before
+            );
+            assert_eq!(
+                crate::test_support::file_bytes(state.path()),
+                private_before
+            );
+            assert!(!retained.exists("restore-0"));
+            if entered {
+                use crate::engine::diagnostics::*;
+                let error = prepared.err().unwrap();
+                let diagnostic = error.downcast_ref::<Diagnostic>().unwrap();
+                let object = diagnostic.object.as_deref().unwrap();
+                assert!(
+                    object.contains(&journal.operation)
+                        && object.contains("before-0")
+                        && object.contains("empack.yml")
+                );
+                assert_eq!(diagnostic.phase, DiagnosticPhase::Verification);
+                assert_eq!(diagnostic.recovery, RecoveryClassification::Required);
+                assert!(publisher.recovery_required(&root).unwrap());
+            } else {
+                let receipt = publisher
+                    .recover_prepared(&root, prepared.unwrap().unwrap())
+                    .unwrap();
+                assert_eq!(receipt.changed_files, 0);
+                assert_eq!(
+                    crate::test_support::file_bytes(project.path()),
+                    project_before
+                );
+                assert!(!publisher.recovery_required(&root).unwrap());
+            }
+        }
+    }
+}
+
+#[test]
+fn approved_restore_rechecks_a_before_image_changed_after_preview() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let state = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&state.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    assert!(
+        publisher
+            .publish_with_hook(
+                &root,
+                prepare(&root),
+                &Cancellation::default(),
+                &mut |point| {
+                    if point == PublicationPoint::TargetChanged {
+                        anyhow::bail!("Owned interruption");
+                    }
+                    Ok(())
+                }
+            )
+            .is_err()
+    );
+    let cancelled = Cancellation::default();
+    cancelled.cancel();
+    let private_before = crate::test_support::file_bytes(state.path());
+    let error = publisher
+        .prepare_recovery_with_cancel(&root, RecoveryAction::Restore, &cancelled)
+        .err()
+        .unwrap();
+    assert!(error.is::<crate::application::process_runtime::Interrupted>());
+    assert_eq!(
+        crate::test_support::file_bytes(state.path()),
+        private_before
+    );
+    let prepared = publisher
+        .prepare_recovery(&root, RecoveryAction::Restore)
+        .unwrap()
+        .unwrap();
+    let slot = publisher.project_state(&root).unwrap();
+    let journal = load_journal(&slot).unwrap().unwrap();
+    let journal_before = slot.read("journal.json").unwrap();
+    let retained = slot.open_dir_nofollow(&journal.operation).unwrap();
+    retained.write("before-0", b"corrupted!").unwrap();
+    let project_before = crate::test_support::file_bytes(project.path());
+    assert!(publisher.recover_prepared(&root, prepared).is_err());
+    assert_eq!(
+        crate::test_support::file_bytes(project.path()),
+        project_before
+    );
+    assert_eq!(slot.read("journal.json").unwrap(), journal_before);
+    assert!(publisher.recovery_required(&root).unwrap());
+}
+
 #[cfg(windows)]
 #[test]
 fn executable_output_intent_publishes_and_converges_on_windows_without_claiming_native_mode_verification()

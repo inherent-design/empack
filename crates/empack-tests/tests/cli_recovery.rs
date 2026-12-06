@@ -451,6 +451,63 @@ fn cli_recovery_commands_bind_the_reported_context_and_available_actions() {
 }
 
 #[test]
+fn cli_restore_preparation_refuses_needed_invalid_images_before_approval() {
+    let driver = Driver::from_inventory();
+    let program = installed_program();
+    for missing in [false, true] {
+        let fixture = Fixture::new("publication", &driver, program.path());
+        let images = fixture
+            .observe()
+            .files
+            .into_keys()
+            .filter(|path| path.file_name().is_some_and(|name| name == "before-0"))
+            .collect::<Vec<_>>();
+        assert_eq!(images.len(), 1);
+        let image = fixture._root.path().join(&images[0]);
+        if missing {
+            fs::remove_file(&image).unwrap();
+        } else {
+            fs::write(&image, b"corrupted!").unwrap();
+        }
+        let report = fixture.inspect();
+        let operation = report
+            .split_once("Interrupted operation: ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap();
+        let before = fixture.observe();
+        for flags in [vec![], vec!["--dry-run"], vec!["--yes"]] {
+            let mut command = fixture.command();
+            command
+                .args(flags)
+                .args(["recover", "restore", "--operation", operation]);
+            let output = command.assert().code(1).get_output().clone();
+            let error = String::from_utf8(output.stderr).unwrap();
+            assert!(
+                error.contains("before-image") && error.contains("before-0"),
+                "{error}"
+            );
+            assert!(
+                error.contains(operation) && error.contains("empack.yml"),
+                "{error}"
+            );
+            assert!(
+                !error.contains("Noninteractive execution requires --yes"),
+                "{error}"
+            );
+            assert_eq!(
+                fixture.observe(),
+                before,
+                "Invalid recovery preparation changed bytes, portable attributes, or directory membership"
+            );
+        }
+    }
+    driver.verify();
+}
+
+#[test]
 fn cli_cleanup_crash_recovers_exact_artifacts_and_preserves_other_scopes() {
     let driver = Driver::native_fixture("engine::api::cleanup::tests::cleanup_crash_child");
     let program = installed_program();

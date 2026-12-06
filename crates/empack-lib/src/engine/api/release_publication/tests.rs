@@ -240,8 +240,12 @@ async fn channel_publication_verifies_hosted_assets_before_replacing_pointer() {
     )
     .unwrap();
     let (mut engine, governor) = super::super::tests::engine(state.path().join("state"));
+    let mut staged = request(input.path());
+    // Co-sign the immutable envelope before its first publication, so rotation
+    // never changes release bytes already referenced by an observed pointer.
+    staged.keys.push(SigningKey::from_bytes(&[28; 32]));
     let Preparation::Ready(prepared) = engine
-        .prepare(root.path().to_owned(), request(input.path()))
+        .prepare(root.path().to_owned(), staged)
         .await
         .unwrap()
     else {
@@ -554,7 +558,7 @@ async fn channel_publication_verifies_hosted_assets_before_replacing_pointer() {
     // Successful remote checks cannot authorize publishing a stale local candidate.
     let envelope = server
         .mock("GET", envelope_path.as_str())
-        .with_body(encoded)
+        .with_body(encoded.clone())
         .expect(1)
         .create_async()
         .await;
@@ -606,6 +610,126 @@ async fn channel_publication_verifies_hosted_assets_before_replacing_pointer() {
         assert_eq!(snapshot(root.path()), before);
         assert_eq!(snapshot(state.path()), host);
     }
+
+    // Another valid encoder can preserve the document while changing signed payload
+    // bytes. A publisher retry must respect the subscriber's already observed floor.
+    let payload = authenticated.document().encode().unwrap();
+    let mut spaced_payload = b" \n".to_vec();
+    spaced_payload.extend_from_slice(&payload);
+    spaced_payload.extend_from_slice(b"\n");
+    let noncanonical = trust::sign(
+        trust::EnvelopeKind::Channel,
+        &spaced_payload,
+        &[&SigningKey::from_bytes(&[27; 32])],
+    )
+    .unwrap();
+    let subscriber = trust
+        .channel(
+            &noncanonical,
+            "stable",
+            &semver::Version::parse("0.8.0-beta").unwrap(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(subscriber.document(), authenticated.document());
+    assert!(
+        trust
+            .channel(
+                &pointer,
+                "stable",
+                &semver::Version::parse("0.8.0-beta").unwrap(),
+                Some(subscriber.floor()),
+            )
+            .is_err()
+    );
+    fs::write(&pointer_path, &noncanonical).unwrap();
+    let prior = snapshot(root.path());
+    let error = engine
+        .prepare(root.path().to_owned(), channel(1))
+        .await
+        .err()
+        .expect(
+            "A same-sequence publisher retry admitted payload bytes rejected by the subscriber",
+        );
+    let diagnostic = error.downcast_ref::<Diagnostic>().unwrap();
+    assert_eq!(diagnostic.code, DiagnosticCode::PublicationConflict);
+    assert_eq!(diagnostic.object.as_deref(), Some("channel stable"));
+    assert!(format!("{error:#}").contains("higher sequence"));
+    assert_eq!(snapshot(root.path()), prior);
+    assert_eq!(snapshot(state.path()), host);
+    assert_eq!(snapshot(input.path()), original_inputs);
+
+    // Outer-envelope whitespace is independent from the signed payload identity.
+    // A changed payload can instead advance, including across explicit key rotation.
+    for rotate in [false, true] {
+        if rotate {
+            fs::write(&pointer_path, &noncanonical).unwrap();
+        } else {
+            let outer = format!(" \n{}\n", std::str::from_utf8(&pointer).unwrap());
+            fs::write(&pointer_path, outer).unwrap();
+        }
+        let envelope = server
+            .mock("GET", envelope_path.as_str())
+            .with_body(encoded.clone())
+            .expect(1)
+            .create_async()
+            .await;
+        let asset = server
+            .mock("GET", asset_path.as_str())
+            .with_body("settings")
+            .expect(1)
+            .create_async()
+            .await;
+        let mut request = channel(if rotate { 2 } else { 1 });
+        let selected_key = if rotate { 28 } else { 27 };
+        request.keys = vec![SigningKey::from_bytes(&[selected_key; 32])];
+        if rotate {
+            request.previous_keys = vec![SigningKey::from_bytes(&[27; 32]).verifying_key()];
+        }
+        let Preparation::Ready(prepared) = engine
+            .prepare(root.path().to_owned(), request)
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let result = publish(&engine, prepared).await;
+        assert!(matches!(
+            &*result,
+            OperationOutcome::Completed(ExecutionOutcome::Completed(
+                ExecutionReceipt::ReleasePublication(_)
+            ))
+        ));
+        drop(result);
+        envelope.assert_async().await;
+        asset.assert_async().await;
+        envelope.remove_async().await;
+        asset.remove_async().await;
+        let next_trust = trust::PublisherTrust::enroll(
+            "published".into(),
+            "https://publisher.test",
+            vec![SigningKey::from_bytes(&[selected_key; 32]).verifying_key()],
+        )
+        .unwrap();
+        let next = fs::read(&pointer_path).unwrap();
+        let admitted = next_trust
+            .channel(
+                &next,
+                "stable",
+                &semver::Version::parse("0.8.0-beta").unwrap(),
+                Some(if rotate {
+                    subscriber.floor()
+                } else {
+                    authenticated.floor()
+                }),
+            )
+            .unwrap();
+        assert_eq!(admitted.document().sequence, if rotate { 2 } else { 1 });
+        let mut expected = prior.clone();
+        expected.insert(PathBuf::from("dist/channels/stable.json"), next);
+        assert_eq!(snapshot(root.path()), expected);
+        assert_eq!(snapshot(input.path()), original_inputs);
+    }
     engine.shutdown().await;
     assert_eq!(governor.status().reserved, ResourceRequest::default());
 }
@@ -634,7 +758,7 @@ fn publisher_pointer_retains_ordering_without_calendar_expiry() {
     };
     let bytes = sign(EnvelopeKind::Channel, &channel.encode().unwrap(), &[&key]).unwrap();
     assert_eq!(
-        trust.previous_channel(&bytes, "stable").unwrap().sequence,
+        trust.previous_channel(&bytes, "stable").unwrap().0.sequence,
         4
     );
     assert!(
@@ -648,6 +772,28 @@ fn publisher_pointer_retains_ordering_without_calendar_expiry() {
             .is_ok()
     );
     assert!(trust.previous_channel(&bytes, "other").is_err());
+    let mut formerly_eligible = channel.clone();
+    formerly_eligible.minimum_engine = ">=99.0.0".into();
+    let encoded = sign(
+        EnvelopeKind::Channel,
+        &formerly_eligible.encode().unwrap(),
+        &[&key],
+    )
+    .unwrap();
+    assert_eq!(
+        trust.previous_channel(&encoded, "stable").unwrap().0,
+        formerly_eligible
+    );
+    assert!(
+        trust
+            .channel(
+                &encoded,
+                "stable",
+                &semver::Version::parse("0.8.0-beta").unwrap(),
+                None
+            )
+            .is_err()
+    );
     let encoded: serde_json::Value = serde_json::from_slice(&channel.encode().unwrap()).unwrap();
     assert!(encoded.get("expires").is_none());
 }

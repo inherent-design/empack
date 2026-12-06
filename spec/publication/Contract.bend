@@ -1,4 +1,24 @@
 import Base
+# Reconciliation/classification and validity are native observations, not journal bits.
+def restore_preview(original:Bool,+target:Bool,present:Bool,valid:Bool) -> Bool:
+ Bool.and(Bool.or(original,target),Bool.or(Bool.not(target),Bool.or(Bool.not(present),valid)))
+law noop_restore_skips_unused_image:
+ for present:Bool
+ for valid:Bool
+ {restore_preview(True{},False{},present,valid) == True{} : Bool}
+def noop_restore_skips_unused_image(present,valid): {==}
+law needed_bad_original_blocks_preview:
+ {restore_preview(False{},True{},True{},False{}) == False{} : Bool}
+def needed_bad_original_blocks_preview(): {==}
+law created_target_has_no_original_copy:
+ for valid:Bool
+ {restore_preview(False{},True{},False{},valid) == True{} : Bool}
+def created_target_has_no_original_copy(valid): {==}
+law unknown_restore_position_refuses:
+ for present:Bool
+ for valid:Bool
+ {restore_preview(False{},False{},present,valid) == False{} : Bool}
+def unknown_restore_position_refuses(present,valid): {==}
 type Association is Data:
  NoAssociation{}
  InvalidAssociation{}

@@ -737,16 +737,15 @@ impl Publisher {
                     // An earlier preparation may have stopped before changing journal direction.
                     discard_sibling(&retained, &name)?;
                     let mut candidate = new_retained_file(&retained, &name)?;
-                    let (digest, bytes) = copy_bounded(
+                    copy_verified_image(
                         &mut source,
                         &mut candidate,
-                        before.bytes,
+                        before,
+                        "Before-image is corrupt",
                         &Cancellation::default(),
                     )?;
-                    ensure!(
-                        digest == before.sha256 && bytes == before.bytes,
-                        "Before-image is corrupt"
-                    );
+                    // The copy is reverified after approval, even when preparation
+                    // already read the image. It cannot turn a stale preview into authority.
                     candidate.sync_all()?;
                     retained_images.insert(name.clone(), before.clone());
                     journal.retained_files.insert(name);
@@ -842,16 +841,13 @@ impl Publisher {
                         discard_sibling(&parent, temporary)?;
                         let mut candidate = new_retained_file(&parent, temporary)?;
                         let result: Result<()> = (|| {
-                            let (digest, bytes) = copy_bounded(
+                            copy_verified_image(
                                 &mut source,
                                 &mut candidate,
-                                after.bytes,
+                                after,
+                                "Retained candidate is corrupt",
                                 &Cancellation::default(),
                             )?;
-                            ensure!(
-                                digest == after.sha256 && bytes == after.bytes,
-                                "Retained candidate is corrupt"
-                            );
                             set_permissions(&candidate, after, change.unix_mode)?;
                             hook(PublicationPoint::SiblingWritten)?;
                             candidate.sync_all()?;
@@ -970,6 +966,21 @@ fn discard_recovery_siblings(root: &ProjectReadRoot, journal: &Journal) -> Resul
     Ok(())
 }
 
+fn copy_verified_image(
+    source: &mut dyn std::io::Read,
+    output: &mut dyn Write,
+    expected: &Fingerprint,
+    corrupt: &'static str,
+    cancel: &Cancellation,
+) -> Result<()> {
+    let (digest, bytes) = copy_bounded(source, output, expected.bytes, cancel)?;
+    ensure!(
+        digest == expected.sha256 && bytes == expected.bytes,
+        "{corrupt}"
+    );
+    Ok(())
+}
+
 fn preflight_recovery(
     root: &ProjectReadRoot,
     retained: &Dir,
@@ -988,16 +999,13 @@ fn preflight_recovery(
         check_pending(root, &path, change)?;
         if verify_candidates && let Some(after) = &change.after {
             let mut candidate = native::open_file(retained, &candidate_name(journal, index))?;
-            let (hash, bytes) = copy_bounded(
+            copy_verified_image(
                 &mut candidate,
                 &mut std::io::sink(),
-                after.bytes,
+                after,
+                "Retained candidate is corrupt",
                 &Cancellation::default(),
             )?;
-            ensure!(
-                hash == after.sha256 && bytes == after.bytes,
-                "Retained candidate is corrupt"
-            );
         }
     }
     let omitted = journal

@@ -65,6 +65,11 @@
       "provenance": "New desired initial-association projection with canonical authority distinct from outside scratch. Earlier source-method initializer candidates remain historical and unqualified as whole-product fixes.",
       "implementation": "crates/empack-lib/src/engine/publication/root_state.rs",
       "qualification": "Ten general Lean rules/five Bend laws/twelve authored cases; native owned process-exit and contender tests are independent. No reboot/powerloss/universal mixed-version or native decoding refinement follows from models."
+    },
+    "restore_preview": {
+      "implementation": "crates/empack-lib/src/engine/publication/recovery.rs",
+      "requirement": "UX-078",
+      "qualification": "Five general Lean laws/four independent Bend projection laws; actual needed before-image verification, no-op preservation, stale approval and public CLI results are independent gates. The original safe execution refusal remains historical; this adds earlier preparation validation."
     }
   },
   "dependencies": {
@@ -99,5 +104,13 @@
     "implementation": "crates/empack-lib/src/engine/runtime.rs",
     "requirement": "UX-080",
     "qualification": "Eight general Lean laws and five Bend laws over provisional observations; native callback/retirement tests are independent. No scheduler refinement, event ordering, all fault preservation, OS retirement, or whole-result policy is implied."
+  },
+  "publisher_retry": {
+    "contract": "subscription/Contract.lean",
+    "model": "subscription/Contract.bend",
+    "implementation": "crates/empack-lib/src/engine/api/release_publication/channel.rs",
+    "requirement": "UX-056",
+    "provenance": "New desired exact-payload producer retry guard, preserving historical semantic-equality counterexample in rules. Four general Lean rules/three independent Bend projection laws; authentication, concrete identity and engine eligibility remain separate native premises.",
+    "historical_report": "applications/empack/channel-publication/README.md"
   }
 }
