@@ -43,6 +43,8 @@ pub struct AddPreview {
     pub plan: PlanId,
     pub bindings: BTreeMap<DependencyKey, DependencyKey>,
     pub existing_roots: BTreeSet<DependencyKey>,
+    /// Absent direct declarations restored with an unchanged lock and document-only effects.
+    pub restored_roots: BTreeSet<DependencyKey>,
     pub changed_selections: BTreeSet<DependencyKey>,
     /// Explicit update pins changed, replacing automatic preferences; separate from installed selections.
     pub author_pin_changes: BTreeMap<DependencyKey, empack_core::identity::PinSelector>,
@@ -62,6 +64,8 @@ pub struct AddReceipt {
     pub incomplete_evidence: Vec<DependencyKey>,
     pub project: ResolvedProject,
     pub bindings: BTreeMap<DependencyKey, DependencyKey>,
+    /// Declaration-only restorations; no retained selection or installed file was changed.
+    pub restored_roots: BTreeSet<DependencyKey>,
     /// Canonical slots explicitly recorded as references, not claimed as newly acquired bytes.
     pub references: BTreeSet<LockedFileKey>,
 }
@@ -259,7 +263,10 @@ async fn prepare_change(
             DependencyChange::Update(pins) => native_addition::plan_update(snapshot, &request.group, request.content, &pins, &cancel)?,
             DependencyChange::Adopt => native_addition::plan_adoption(snapshot, &request.group, &cancel)?,
         };
-        ensure!(request.existing != ExistingDependencyPolicy::RejectExisting || planned.candidate().plan().existing_roots().is_empty(), "Requested dependency already exists; updating the same identity requires explicit authorization");
+        ensure!(request.existing != ExistingDependencyPolicy::RejectExisting
+            || planned.candidate().plan().existing_roots().is_empty()
+            || (planned.candidate().plan().existing_roots().is_subset(planned.candidate().plan().restored_roots()) && planned.changes_only_documents()),
+            "Requested dependency already exists; updating the same identity requires explicit authorization. Only an absent author root with an unchanged retained lock and document-only changes can be restored by add");
         Ok::<_, anyhow::Error>((planned, author_pin_changes))
     })?;
     let planned = scope.accept(work.wait().await?)?.transpose()?;
@@ -334,6 +341,11 @@ async fn prepare_change(
             })
             .cloned()
             .collect();
+        let restored_roots = if planned.changes_only_documents() {
+            planned.candidate().plan().restored_roots().clone()
+        } else {
+            BTreeSet::new()
+        };
         let addition = planned.stage(&cancel)?;
         let files = addition.files().clone();
         let view = AddPreview {
@@ -345,6 +357,7 @@ async fn prepare_change(
             ),
             bindings: addition.candidate().plan().bindings().clone(),
             existing_roots: addition.candidate().plan().existing_roots().clone(),
+            restored_roots,
             changed_selections,
             author_pin_changes,
             replaced: addition.candidate().plan().replaced().clone(),
@@ -492,6 +505,7 @@ async fn execute(
             publication: receipt.publication,
             project: receipt.project,
             bindings: prepared.view.bindings,
+            restored_roots: prepared.view.restored_roots,
             references: prepared.view.references,
             replaced: prepared.view.replaced,
             incomplete_evidence: prepared.view.incomplete_evidence,

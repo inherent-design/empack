@@ -290,6 +290,154 @@ async fn ready(engine: &Engine, root: &Path, request: impl Into<Request>) -> Pre
     }
 }
 #[tokio::test]
+async fn forgotten_exact_selection_can_restore_its_author_root_without_update_permission() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    fixture(root.path());
+    let (engine, governor) = engine(state.path().join("state"));
+    let payloads = [
+        "pack/resourcepacks/a.zip",
+        "pack/resourcepacks/b.zip",
+        "pack/resourcepacks/copy.zip",
+    ]
+    .map(|name| (name, fs::read(root.path().join(name)).unwrap()));
+    let forget = RemoveRequest {
+        selections: NonEmpty::new(vec![RemovalSelector::Key(
+            DependencyKey::parse("assets").unwrap(),
+        )])
+        .unwrap(),
+        mode: RemovalMode::ForgetRoots,
+        evidence: RemovalEvidencePolicy::RequireComplete,
+    };
+    let prepared = ready(&engine, root.path(), forget).await;
+    let permission = grant(&prepared);
+    let mut handle = engine
+        .start(prepared.authorize(permission).unwrap())
+        .unwrap();
+    let outcome = handle.wait().await;
+    assert!(matches!(
+        &*outcome,
+        OperationOutcome::Completed(ExecutionOutcome::Completed(ExecutionReceipt::Remove(_)))
+    ));
+    assert!(engine.release_completed(handle.id()));
+    drop(outcome);
+    drop(handle);
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+    let before = fs::read(root.path().join("empack.yml")).unwrap();
+    let mut changed_permissions = request(ExistingDependencyPolicy::RejectExisting);
+    for content in changed_permissions.content.values_mut() {
+        if let DependencyContent::Materialized(file) = content {
+            file.permissions.readonly = true;
+        }
+    }
+    let changed = engine
+        .prepare(root.path().to_path_buf(), changed_permissions)
+        .await;
+    assert!(
+        changed.is_err(),
+        "Restoring a declaration must not authorize native permission changes"
+    );
+    drop(changed);
+    let missing = root.path().join("pack/resourcepacks/a.zip");
+    let prior = fs::read(&missing).unwrap();
+    fs::remove_file(&missing).unwrap();
+    assert!(
+        engine
+            .prepare(
+                root.path().to_path_buf(),
+                request(ExistingDependencyPolicy::RejectExisting)
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        !missing.exists(),
+        "Declaration restoration cannot repair an absent payload"
+    );
+    fs::write(&missing, prior).unwrap();
+    let original = project(false, false);
+    let mut changed_lock = original.lock().clone();
+    changed_lock
+        .dependencies
+        .get_mut(&DependencyKey::parse("assets").unwrap())
+        .unwrap()
+        .title = "Different retained description".into();
+    let changed_project = empack_core::model::ResolvedProject::validate(
+        original.intent().clone(),
+        changed_lock,
+        original.lock().intent_revision,
+    )
+    .unwrap();
+    let mut changed = request(ExistingDependencyPolicy::RejectExisting);
+    changed.group = AdditionGroup::from_resolved(&changed_project).unwrap();
+    assert!(
+        engine
+            .prepare(root.path().to_path_buf(), changed)
+            .await
+            .is_err(),
+        "Even an unchanged payload cannot authorize a different complete retained lock"
+    );
+    let prepared = engine
+        .prepare(
+            root.path().to_path_buf(),
+            request(ExistingDependencyPolicy::RejectExisting),
+        )
+        .await;
+    assert!(
+        prepared.is_ok(),
+        "Restoring an absent author root to the exact retained selection is not an update: {}",
+        prepared.err().unwrap()
+    );
+    assert_eq!(fs::read(root.path().join("empack.yml")).unwrap(), before);
+    let Preparation::Ready(prepared) = prepared.unwrap() else {
+        panic!("Exact retained input should not need acquisition");
+    };
+    assert_eq!(
+        prepared.view().add().unwrap().restored_roots,
+        [DependencyKey::parse("assets").unwrap()].into()
+    );
+    let permission = grant(&prepared);
+    let mut handle = engine
+        .start(prepared.authorize(permission).unwrap())
+        .unwrap();
+    let outcome = handle.wait().await;
+    let OperationOutcome::Completed(ExecutionOutcome::Completed(ExecutionReceipt::Add(receipt))) =
+        &*outcome
+    else {
+        panic!("Exact declaration restoration must publish successfully");
+    };
+    assert!(
+        receipt
+            .project
+            .intent()
+            .roots
+            .contains_key(&DependencyKey::parse("assets").unwrap())
+    );
+    let expected = project(false, false);
+    assert_eq!(
+        receipt.restored_roots,
+        [DependencyKey::parse("assets").unwrap()].into()
+    );
+    assert_eq!(
+        receipt.project.lock().dependencies,
+        expected.lock().dependencies
+    );
+    assert_eq!(receipt.project.lock().coverage, expected.lock().coverage);
+    assert_eq!(
+        receipt.project.lock().required_edges,
+        expected.lock().required_edges
+    );
+    for (name, bytes) in payloads {
+        assert_eq!(fs::read(root.path().join(name)).unwrap(), bytes);
+    }
+    assert!(engine.release_completed(handle.id()));
+    drop(outcome);
+    drop(handle);
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+    engine.shutdown().await;
+}
+
+#[tokio::test]
 async fn addition_requires_existing_identity_policy_exact_grants_and_engine_ownership() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

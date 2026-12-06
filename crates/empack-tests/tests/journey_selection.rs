@@ -323,6 +323,112 @@ fn journey_cli_pin_unpin_retains_selection_and_refuses_grouped_invalid_edits() {
 }
 
 #[test]
+fn journey_cli_forget_then_restore_exact_local_declaration_preserves_installed_content() {
+    use std::io::Write;
+    let project = TestProject::new();
+    let root = project.dir();
+    let host = tempfile::tempdir().unwrap();
+    let command = || isolated_command(root, host.path());
+    write(
+        root,
+        "empack.yml",
+        br#"# Keep this author's restoration note.
+schema: 6
+pack: {id: restore.fixture, name: Restore fixture, version: '1', authors: [Fixture]}
+runtime: {minecraft: '1.21.1', loader: vanilla, java: {preferred: 21}}
+dependencies: {}
+build: {default: [], profiles: {}}
+"#,
+    );
+    let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    archive
+        .start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    archive
+        .write_all(
+            br#"{"pack":{"pack_format":34,"description":"Exact declaration restoration fixture"}}"#,
+        )
+        .unwrap();
+    let source = archive.finish().unwrap().into_inner();
+    write(root, "vendor/local.zip", &source);
+    write(root, "pack/saves/player/level.dat", b"personal world");
+    command().args(["--yes", "sync"]).assert().success();
+    command()
+        .args(["--yes", "add", "vendor/local.zip", "--type", "resourcepack"])
+        .assert()
+        .success();
+    let original = read_project(root);
+    let key = DependencyKey::parse("local").unwrap();
+    assert!(original.intent().roots.contains_key(&key));
+    let original_files = snapshot(root).files;
+    command()
+        .args(["--yes", "remove", "local", "--forget"])
+        .assert()
+        .success();
+    let forgotten = read_project(root);
+    assert!(!forgotten.intent().roots.contains_key(&key));
+    assert_eq!(forgotten.lock().dependencies, original.lock().dependencies);
+    let before = snapshot(root).files;
+    command()
+        .args([
+            "--dry-run",
+            "add",
+            "vendor/local.zip",
+            "--type",
+            "resourcepack",
+        ])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "Restore direct declaration local",
+        ));
+    assert_eq!(snapshot(root).files, before);
+    command()
+        .args(["--yes", "add", "vendor/local.zip", "--type", "resourcepack"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "Restore direct declaration local",
+        ));
+    let restored = read_project(root);
+    assert_eq!(restored.intent().roots, original.intent().roots);
+    assert_eq!(restored.lock().dependencies, original.lock().dependencies);
+    assert_eq!(restored.lock().coverage, original.lock().coverage);
+    assert_eq!(
+        restored.lock().required_edges,
+        original.lock().required_edges
+    );
+    let without_documents = |mut files: BTreeMap<std::path::PathBuf, Vec<u8>>| {
+        for name in ["empack.yml", "empack.lock", "empack.bindings.yml"] {
+            files.remove(Path::new(name));
+        }
+        files
+    };
+    assert_eq!(
+        without_documents(snapshot(root).files),
+        without_documents(original_files)
+    );
+    assert!(
+        fs::read_to_string(root.join("empack.yml"))
+            .unwrap()
+            .contains("# Keep this author's restoration note.")
+    );
+    let before = snapshot(root).files;
+    command()
+        .args(["--yes", "add", "vendor/local.zip", "--type", "resourcepack"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "updating the same identity requires explicit authorization",
+        ));
+    assert_eq!(snapshot(root).files, before);
+    for _ in 0..2 {
+        command().args(["--yes", "sync"]).assert().success();
+        assert_eq!(snapshot(root).files, before);
+    }
+}
+
+#[test]
 fn journey_cli_forget_and_remove_preserve_retained_content_and_enforce_dependency_evidence() {
     for known_dependent in [false, true] {
         let project = TestProject::new();

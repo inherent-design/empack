@@ -10,9 +10,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from verification.specifications import cases, compare
 from verification import publication_specification as publication
 from verification import storage_budget_specification as budget
+from verification import dependency_specification as dependency
 
 
 class SpecificationEvidence(unittest.TestCase):
+    def test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields(self):
+        source = Path(__file__).resolve().parents[2] / "spec/dependencies/cases.json"
+        rows = dependency.cases(source)
+        observed = [row["expected"] for row in rows]
+        self.assertEqual(dependency.compare(json.dumps(observed), rows), observed)
+        for field in range(5):
+            changed = copy.deepcopy(observed)
+            changed[0][field] = not changed[0][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                dependency.compare(json.dumps(changed), rows)
+        for mutate in [
+            lambda r: r[0].update(extra=True),
+            lambda r: r[0].update(key=True),
+            lambda r: r[0].update(roots=[False]),
+            lambda r: r[0].update(roots=[1, 1]),
+            lambda r: r[0].update(proposed=1),
+            lambda r: r[0].update(changes=["arbitrary-native-path"]),
+            lambda r: r[0].update(expected=[1, True, True, False, False]),
+            lambda r: r.append(copy.deepcopy(r[0])),
+        ]:
+            changed = copy.deepcopy(rows)
+            mutate(changed)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "cases.json"
+                path.write_text(json.dumps({"schema": 1, "cases": changed}))
+                with self.assertRaises(ValueError):
+                    dependency.cases(path)
+
     def test_storage_budget_evidence_requires_complete_typed_cases_and_exact_results(self):
         source = Path(__file__).resolve().parents[2] / "spec/publication/budget-cases.json"
         rows = budget.cases(source)

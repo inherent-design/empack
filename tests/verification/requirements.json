@@ -5380,7 +5380,8 @@
             "empack-lib::engine::api::removal_tests::selected_portable_alias_is_not_mistaken_for_absent_content",
             "empack-lib::engine::api::removal_tests::logical_selection_previews_exact_identity_and_unknown_batch_changes_nothing",
             "empack-lib::engine::api::removal_tests::unrelated_content_does_not_block_removal_or_become_a_read_precondition",
-            "empack-lib::engine::api::removal_tests::unselected_locked_bytes_are_not_removal_inputs"
+            "empack-lib::engine::api::removal_tests::unselected_locked_bytes_are_not_removal_inputs",
+            "empack-lib::engine::api::addition_tests::forgotten_exact_selection_can_restore_its_author_root_without_update_permission"
           ],
           "required_platforms": [
             "linux",
@@ -5394,7 +5395,8 @@
           "assertions": [
             "Exact grant and engine ownership are required; previews and admission failures do not mutate and all reservations retire",
             "Remove and forget have distinct typed receipts and later artifact inventories; unselected bytes are not deletion inputs",
-            "Canonical selection, occupied aliases and foreign metadata retain the intended authority boundary"
+            "Canonical selection, occupied aliases and foreign metadata retain the intended authority boundary",
+            "Forget then add restores an absent direct declaration only when the entire retained lock and native installed footprint are unchanged; changed permissions, absent payloads, changed retained descriptors and already-direct roots cannot use that admission; exact preview/grant/receipt and resource release remain required"
           ]
         },
         {
@@ -5402,7 +5404,8 @@
           "boundary": "X",
           "test_ids": [
             "empack-tests::journey_selection::journey_cli_forget_and_remove_preserve_retained_content_and_enforce_dependency_evidence",
-            "empack-tests::journey_authoring::journey_literal_authoring_rebuilds_current_configuration_and_removes_only_the_dependency"
+            "empack-tests::journey_authoring::journey_literal_authoring_rebuilds_current_configuration_and_removes_only_the_dependency",
+            "empack-tests::journey_selection::journey_cli_forget_then_restore_exact_local_declaration_preserves_installed_content"
           ],
           "required_platforms": [
             "linux",
@@ -5417,7 +5420,8 @@
             "The actual CLI requires exact dependency keys, refuses provider/title/case guesses and retired --deps, and preserves all files on invalid grouped or contradictory requests",
             "Forgetting retains exact selections and bytes across two syncs; acknowledgement cannot override known dependents; physical removal requires deliberate selection",
             "Source files, custom bindings, worlds, unowned directories and prior artifacts survive preview/refusal and unrelated removal; actual selected deletion agrees with the receipt",
-            "Dry-run and ordinary refusals name affected retained selections; incomplete evidence explains acknowledgement risk and the content-preserving forget alternative, while the known-edge guard still refuses acknowledgement"
+            "Dry-run and ordinary refusals name affected retained selections; incomplete evidence explains acknowledgement risk and the content-preserving forget alternative, while the known-edge guard still refuses acknowledgement",
+            "An actual local source add/forget/preview/restore workflow reports declaration restoration, retains all lock dependency/coverage/edge facts and source/world/unrelated bytes, refuses a repeated direct-root add and converges across repeated syncs"
           ]
         },
         {
@@ -5438,6 +5442,24 @@
           "assertions": [
             "Real add, authored alias, synchronization and forced canonical re-add retain one logical owner",
             "Removal by provider-qualified identity previews the alias, deletes only its installed placements, retains other selections and author files, and converges across two syncs"
+          ]
+        },
+        {
+          "id": "UX-031.maintained-contract-fixture-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Formal admission comparison requires all five authored outcome fields and complete exact typed fixture shape; unknown fields, wrong numeric/boolean domains, duplicate roots/cases and unsupported native targets refuse; model checks remain separate from native and ordinary CLI evidence"
           ]
         }
       ],

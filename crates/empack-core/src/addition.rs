@@ -167,6 +167,7 @@ pub struct AdditionPlan {
     bindings: BTreeMap<DependencyKey, DependencyKey>,
     changed: BTreeSet<DependencyKey>,
     existing_roots: BTreeSet<DependencyKey>,
+    restored_roots: BTreeSet<DependencyKey>,
     replaced: BTreeMap<DependencyKey, LockedDependency>,
     incomplete: Vec<DependencyKey>,
 }
@@ -197,6 +198,7 @@ impl AdditionPlan {
                 .collect(),
             changed: lock.dependencies.keys().cloned().collect(),
             existing_roots: BTreeSet::new(),
+            restored_roots: BTreeSet::new(),
             replaced: BTreeMap::new(),
             incomplete: Vec::new(),
             lock,
@@ -325,6 +327,18 @@ impl AdditionPlan {
         // matching revision here checks every structural and intent/selection invariant now.
         ResolvedProject::validate(intent.clone(), lock.clone(), lock.intent_revision)
             .map_err(AdditionError::InvalidProject)?;
+        // An explicit add can restore only a missing author declaration without update
+        // authority. Require the entire retained lock (including edge/coverage/source
+        // evidence and pins), not merely an equal display name or selected version.
+        let restored_roots = if lock == *current.lock() {
+            roots
+                .iter()
+                .filter(|key| !current.intent().roots.contains_key(*key))
+                .cloned()
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         Ok(Self {
             intent,
             lock,
@@ -332,6 +346,7 @@ impl AdditionPlan {
             changed,
             replaced: BTreeMap::new(),
             incomplete: Vec::new(),
+            restored_roots,
             existing_roots: roots
                 .into_iter()
                 .filter(|key| current.lock().dependencies.contains_key(key))
@@ -389,6 +404,7 @@ impl AdditionPlan {
     ) -> Result<Self, AdditionError> {
         let mut plan = Self::prepare(current, group)?;
         plan.intent.roots = current.intent().roots.clone();
+        plan.restored_roots.clear();
         for (key, root) in &group.roots {
             let bound = &plan.bindings[key];
             if !current.lock().dependencies.contains_key(bound) {
@@ -435,6 +451,7 @@ impl AdditionPlan {
             }
         }
         plan.intent = current.intent().clone();
+        plan.restored_roots.clear();
         for (key, pin) in pins {
             if !plan.existing_roots.contains(key)
                 || !plan.intent.roots.contains_key(key)
@@ -463,6 +480,11 @@ impl AdditionPlan {
     /// Explicitly requested roots which already have a locked installation.
     pub fn existing_roots(&self) -> &BTreeSet<DependencyKey> {
         &self.existing_roots
+    }
+    /// Explicitly requested absent declarations restored without any retained lock change.
+    /// This proves a semantic boundary only; native capture, grant and publication still apply.
+    pub fn restored_roots(&self) -> &BTreeSet<DependencyKey> {
+        &self.restored_roots
     }
     /// Next authoring intent; unrelated settings and roots retain their meaning.
     pub fn intent(&self) -> &ProjectIntent {

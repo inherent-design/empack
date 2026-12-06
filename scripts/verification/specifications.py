@@ -142,9 +142,12 @@ def check(root, attempt, environment, checked, sha256):
         migration_outcomes[name] = actual
     from verification.publication_specification import check as publication_check
     publication = publication_check(root, attempt, tools, worker, checked, sha256)
+    from verification.dependency_specification import check as dependency_check
+    dependencies = dependency_check(root, attempt, tools, worker, checked, sha256)
     return {"tools": tools, "lean_version": version.strip(), "bend_version": bend_version.splitlines()[0],
             "cases": [r["id"] for r in rows],
             "outcomes": outcomes, "changed_outcome_control": "rejected",
             "migration_outcomes": migration_outcomes,
             "publication": publication,
+            "dependencies": dependencies,
             "driver_sha256": {p.name: sha256(p) for p in (attempt / "cases.bend", driver)}}

@@ -96,6 +96,16 @@ impl AdditionPreparation {
     pub(in crate::engine) fn candidate(&self) -> &AdditionCandidate {
         &self.candidate
     }
+    pub(in crate::engine) fn changes_only_documents(&self) -> bool {
+        self.plan.changes().iter().all(|change| {
+            matches!(
+                change.target(),
+                ManagedPath::IntentDocument
+                    | ManagedPath::LockDocument
+                    | ManagedPath::BindingsDocument
+            )
+        })
+    }
     pub(in crate::engine) fn bytes(&self) -> Result<u64> {
         self.plan.expected().values().try_fold(0u64, |n, f| {
             n.checked_add(f.bytes)
