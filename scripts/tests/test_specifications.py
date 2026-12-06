@@ -9,9 +9,32 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from verification.specifications import cases, compare
 from verification import publication_specification as publication
+from verification import storage_budget_specification as budget
 
 
 class SpecificationEvidence(unittest.TestCase):
+    def test_storage_budget_evidence_requires_complete_typed_cases_and_exact_results(self):
+        source = Path(__file__).resolve().parents[2] / "spec/publication/budget-cases.json"
+        rows = budget.cases(source)
+        measured = [row["expected"] for row in rows]
+        self.assertEqual(budget.compare(json.dumps(measured), rows), measured)
+        for field in range(4):
+            changed = copy.deepcopy(measured)
+            changed[0][field] = not changed[0][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                budget.compare(json.dumps(changed), rows)
+        for invalid in ([], measured[:-1], [[int(v) for v in row] for row in measured], "PASS"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                budget.compare(json.dumps(invalid), rows)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cases.json"
+            for key, value in (("active", 1), ("actual", True), ("workers", -1),
+                               ("peak", 65536), ("expected", [True]), ("extra", 0)):
+                data = json.loads(source.read_text())
+                data["cases"][0][key] = value
+                path.write_text(json.dumps(data))
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    budget.cases(path)
     def test_publication_policy_and_accounting_fields_cannot_be_dropped_or_relabelled(self):
         source = Path(__file__).resolve().parents[2] / "spec/publication/cases.json"
         rows = publication.cases(source)

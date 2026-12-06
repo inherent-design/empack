@@ -187,4 +187,108 @@ theorem consume_preserves_bound (l next : Ledger) (n : Nat)
 theorem unreserved_charge_refuses (l : Ledger) (n : Nat) (h : l.reserved < n) :
     consume l n = none := by simp [consume, Nat.not_le_of_lt h]
 
+/- One common private-state owner admits a peak, not a second charge for bytes
+    already materialized within that peak. The native adapter must supply a
+    complete observation, persistent root identity, an exclusive kernel owner,
+    and worker holds. These propositions do not manufacture those witnesses. -/
+namespace Budget
+structure Claim where
+  epoch : Nat
+  peak : Nat
+  workers : Nat
+  deriving DecidableEq, Repr
+structure State where
+  actual : Nat
+  limit : Nat
+  nextEpoch : Nat
+  claim : Option Claim
+  deriving DecidableEq, Repr
+def booked (s : State) : Nat :=
+  match s.claim with
+  | none => s.actual
+  | some c => max s.actual c.peak
+def admit (s : State) (request : Nat) : Option State :=
+  if s.claim.isNone && decide (s.actual + request ≤ s.limit) then
+    some { s with nextEpoch := s.nextEpoch + 1, claim := some ⟨s.nextEpoch, s.actual + request, 0⟩ }
+  else none
+def materialize (s : State) (bytes : Nat) : Option State :=
+  match s.claim with
+  | none => none
+  | some c => if s.actual + bytes ≤ c.peak then some { s with actual := s.actual + bytes }
+              else none
+def release (s : State) (epoch : Nat) : Option State :=
+  match s.claim with
+  | none => none
+  | some c => if c.epoch = epoch ∧ c.workers = 0 then some { s with claim := none }
+              else none
+/-- Losing an observer is deliberately not a retirement transition. -/
+def observerLost (s : State) : State := s
+/-- Reconciliation uses a newly observed complete inventory. It discharges only
+    unused allowance after native worker closure, retaining all actual charges.
+    Overruns remain visible; reconciliation does not pretend to repair them. -/
+def reconcile (s : State) (epoch observed : Nat) : Option State :=
+  (release s epoch).map fun next => { next with actual := observed }
+
+theorem live_claim_refuses_second_admission (s : State) (c : Claim) (n : Nat)
+    (h : s.claim = some c) : admit s n = none := by simp [admit, h]
+theorem successful_admission_is_bounded (s next : State) (n : Nat)
+    (h : admit s n = some next) : booked next ≤ s.limit := by
+  simp only [admit] at h
+  split at h
+  next allowed =>
+    cases Option.some.inj h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at allowed
+    simp only [booked, Nat.max_eq_right (Nat.le_add_right s.actual n)]
+    exact allowed.2
+  next => cases h
+theorem materialization_never_double_charges (s next : State) (n : Nat)
+    (h : materialize s n = some next) : booked next = booked s := by
+  cases hc : s.claim with
+  | none => simp [materialize, hc] at h
+  | some c =>
+    simp only [materialize, hc] at h
+    split at h
+    next capacity =>
+      cases Option.some.inj h
+      have old : s.actual ≤ c.peak := by omega
+      simp [booked, hc, Nat.max_eq_right old, Nat.max_eq_right capacity]
+    next => cases h
+theorem wrong_epoch_cannot_release (s : State) (c : Claim) (epoch : Nat)
+    (h : s.claim = some c) (wrong : c.epoch ≠ epoch) : release s epoch = none := by
+  simp [release, h, wrong]
+theorem live_worker_cannot_release (s : State) (c : Claim) (epoch : Nat)
+    (h : s.claim = some c) (live : c.workers ≠ 0) : release s epoch = none := by
+  simp [release, h, live]
+theorem release_preserves_stored_charge (s next : State) (epoch : Nat)
+    (h : release s epoch = some next) : next.actual = s.actual := by
+  cases hc : s.claim with
+  | none => simp [release, hc] at h
+  | some c =>
+    simp only [release, hc] at h
+    split at h
+    · cases Option.some.inj h; rfl
+    · cases h
+theorem repeated_release_refuses (s next : State) (epoch : Nat)
+    (h : release s epoch = some next) : release next epoch = none := by
+  cases hc : s.claim with
+  | none => simp [release, hc] at h
+  | some c =>
+    simp only [release, hc] at h
+    split at h
+    · cases Option.some.inj h; rfl
+    · cases h
+theorem reconciliation_keeps_observed_charge (s next : State) (epoch observed : Nat)
+    (h : reconcile s epoch observed = some next) : next.actual = observed := by
+  unfold reconcile at h
+  cases he : release s epoch with
+  | none => simp [he] at h
+  | some value =>
+    simp only [he, Option.map_some] at h
+    cases Option.some.inj h
+    rfl
+theorem observer_loss_preserves_claim (s : State) :
+    (observerLost s).claim = s.claim ∧ booked (observerLost s) = booked s := by
+  simp [observerLost]
+end Budget
+
 end Empack.Spec.Publication

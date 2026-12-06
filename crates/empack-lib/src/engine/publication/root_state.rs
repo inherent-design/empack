@@ -89,6 +89,14 @@ impl Publisher {
     /// Retain only root identity, under publication coordination, before saving host work.
     /// This creates no project mutation or execution authority.
     pub(in crate::engine) fn retain_root_association(&self, root: &ProjectReadRoot) -> Result<()> {
+        if let Some(owner) = self.admit_storage(
+            crate::engine::retained_cleanup::budget::Purpose::RootAssociation,
+            super::storage_budget::metadata_charge(),
+            1,
+            &Cancellation::default(),
+        )? {
+            return owner.metadata(|publisher| publisher.retain_root_association(root));
+        }
         self.project_state(root)?;
         root.check_binding()
     }

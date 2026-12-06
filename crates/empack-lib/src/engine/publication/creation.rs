@@ -118,6 +118,15 @@ impl Publisher {
         cancel: &Cancellation,
         hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
     ) -> Result<PublicationReceipt> {
+        if let Some(owner) = self.admit_storage(
+            crate::engine::retained_cleanup::budget::Purpose::Creation,
+            super::storage_budget::metadata_charge(),
+            3,
+            cancel,
+        )? {
+            return owner
+                .publication(|publisher| publisher.publish_new_with_hook(prepared, cancel, hook));
+        }
         let PreparedRootCreation {
             target,
             plan,
@@ -266,6 +275,15 @@ impl Publisher {
         selected: &Path,
         expected: Option<&PreparedCreationRecovery>,
     ) -> Result<PublicationReceipt> {
+        if let Some(owner) = self.admit_storage(
+            crate::engine::retained_cleanup::budget::Purpose::Creation,
+            super::storage_budget::metadata_charge(),
+            2,
+            &Cancellation::default(),
+        )? {
+            return owner
+                .publication(|publisher| publisher.recover_new_checked(selected, expected));
+        }
         let (parent, child) = creation_selection(selected)?;
         // An already visible root may have moved after publication but before journal commit.
         // Its native identity, not the old parent/name index, owns the authoritative record.
@@ -705,6 +723,7 @@ fn creation_receipt(journal: &CreationJournal) -> PublicationReceipt {
         directory_synced: cfg!(unix),
         executable_bits_verified: cfg!(unix),
         payload_retirement: None,
+        storage_accounting_pending: None,
     }
 }
 

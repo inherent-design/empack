@@ -1,5 +1,9 @@
 # Publication, custody, and retirement
 
+The maintained reservation model now distinguishes actual stored bytes, one admitted peak, claim identity, and physical worker holds. General Lean theorems cover single-owner admission, bounded peaks, materialization without double charging, stale-token/live-worker refusal, repeat-release refusal, observer loss, and reconciliation preserving freshly observed actual charges. Bend has an independent typed owner projection and twelve additional authored cases. These models do not prove native inventory completeness, persistent identity, kernel locking, filesystem durability, or Rust refinement.
+
+The current Rust implementation integrates common private-state admission with publication, creation, recovery, saved build/import/synchronization/instance continuations, root association, and runtime evidence. Native tests separately exercise reservation persistence, observer versus worker lifetime, record replacement, corrupt/foreign holds, inventory bounds, restart accounting, and publication refusal/plateau behavior. The expanded storage requirement remains partial until its crash windows, exact ordinary CLI, feature, and platform gates are qualified.
+
 This desired 0.8.9 contract is pending production qualification. It expands the earlier bounded subscription and migration models; it does not claim that Rust, the OS, or existing journals already implement these guarantees.
 
 The original owner binds a prepared operation to the exact root incarnation, attempt, selected read set, validated original/target bytes, destination, and supported formats. Preparation and a parsed journal are evidence, not write authority. Publication, observed persistence, acknowledgement, consumer application, worker retirement, and payload discharge remain separate facts. Cancellation cannot turn an entered effect into an unattempted one.

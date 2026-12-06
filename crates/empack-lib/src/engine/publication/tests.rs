@@ -1892,7 +1892,7 @@ fn repeated_publications_reclaim_previous_copies_and_preserve_unknown_neighbors(
     directory.create_dir("op-unknown").unwrap();
     directory.write("op-unknown/keep", b"unowned").unwrap();
     let mut previous = None;
-    for _ in 0..3 {
+    for _ in 0..8 {
         fs::write(project.path().join("empack.yml"), b"old intent").unwrap();
         let receipt = publisher
             .publish(&root, prepare(&root), &Cancellation::default())
@@ -1904,10 +1904,94 @@ fn repeated_publications_reclaim_previous_copies_and_preserve_unknown_neighbors(
             );
         }
         previous = Some(receipt.operation);
+        let observed = crate::engine::retained_cleanup::budget::inspect(
+            &publisher.host,
+            Default::default(),
+            &Cancellation::default(),
+        )
+        .unwrap()
+        .total()
+        .unwrap();
+        assert!(
+            observed.bytes < 16 << 10,
+            "settled staging bytes grew across repeated publications"
+        );
+        assert!(
+            observed.objects <= 16,
+            "settled operation namespaces accumulated"
+        );
     }
     publisher.reclaim_committed(&root).unwrap();
     assert!(!directory.exists(previous.unwrap()));
     assert_eq!(directory.read("op-unknown/keep").unwrap(), b"unowned");
+}
+
+#[test]
+fn private_state_capacity_owner_refuses_publication_before_project_effects() {
+    use crate::engine::retained_cleanup::budget::{Budget, Charge, Purpose};
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let state = tempfile::tempdir().unwrap();
+    let path = state.path().join("private");
+    let publisher = Publisher::open(&path).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let budget = Budget::acquire(&path, Default::default()).unwrap();
+    let reservation = budget
+        .reserve(
+            Purpose::SavedBuild,
+            "other-live-write".into(),
+            Charge {
+                bytes: 4096,
+                objects: 4,
+            },
+            1,
+            &Cancellation::default(),
+        )
+        .unwrap();
+    let source_before = crate::test_support::file_bytes(project.path());
+    let retained_before = crate::test_support::file_bytes(state.path());
+    let error = publisher
+        .publish(&root, prepare(&root), &Cancellation::default())
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("Private-state storage is busy"));
+    assert_eq!(
+        crate::test_support::file_bytes(project.path()),
+        source_before
+    );
+    assert_eq!(
+        crate::test_support::file_bytes(state.path()),
+        retained_before
+    );
+    reservation.finish().unwrap();
+    drop(budget);
+    let receipt = publisher
+        .publish(&root, prepare(&root), &Cancellation::default())
+        .unwrap();
+    assert!(receipt.storage_accounting_pending.is_none());
+    assert!(!path.join("retention-budget-v1/reservation.json").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn replaced_private_state_path_cannot_receive_another_roots_budget_record() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let scratch = tempfile::tempdir().unwrap();
+    let selected = scratch.path().join("private");
+    let publisher = Publisher::open(&selected).unwrap();
+    fs::rename(&selected, scratch.path().join("original-private")).unwrap();
+    let foreign = Publisher::open(&selected).unwrap();
+    foreign.host.write("owner-note", b"foreign state").unwrap();
+    let before = crate::test_support::file_bytes(scratch.path());
+    let source = crate::test_support::file_bytes(project.path());
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    assert!(
+        publisher
+            .publish(&root, prepare(&root), &Cancellation::default())
+            .is_err()
+    );
+    assert_eq!(crate::test_support::file_bytes(scratch.path()), before);
+    assert_eq!(crate::test_support::file_bytes(project.path()), source);
 }
 
 #[test]

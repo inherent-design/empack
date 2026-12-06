@@ -31,6 +31,49 @@ def reserve_allowed(stored:Nat,reserved:Nat,limit:Nat,request:Nat) -> Bool:
  Nat.is_le(Nat.add(stored,Nat.add(reserved,request)),limit)
 def consume_allowed(reserved:Nat,request:Nat) -> Bool:
  Nat.is_le(request,reserved)
+
+# One persistent owner. Observer loss is not physical worker retirement.
+# Rust supplies native root/record identities and actual worker-owned holds.
+type Reservation is Data:
+ Idle{}
+ Claimed{epoch:Nat,workers:Nat}
+def admission_available(owner:Reservation) -> Bool:
+ match owner:
+  case Idle{}: True{}
+  case Claimed{epoch,workers}: False{}
+def release_allowed(owner:Reservation,epoch:Nat) -> Bool:
+ match owner:
+  case Idle{}: False{}
+  case Claimed{claim_epoch,workers}: Bool.and(Nat.is_eq(claim_epoch,epoch),Nat.is_eq(workers,0n))
+def observer_lost(owner:Reservation) -> Reservation:
+ owner
+def materialization_allowed(owner:Reservation,actual:Nat,peak:Nat,bytes:Nat) -> Bool:
+ match owner:
+  case Idle{}: False{}
+  case Claimed{epoch,workers}: Nat.is_le(Nat.add(actual,bytes),peak)
+def booked_within(owner:Reservation,actual:Nat,peak:Nat,+limit:Nat) -> Bool:
+ match owner:
+  case Idle{}: Nat.is_le(actual,limit)
+  case Claimed{epoch,workers}: Bool.and(Nat.is_le(actual,limit),Nat.is_le(peak,limit))
+law missing_claim_cannot_materialize:
+ for actual: Nat
+ for peak: Nat
+ for bytes: Nat
+ {materialization_allowed(Idle{},actual,peak,bytes) == False{} : Bool}
+def missing_claim_cannot_materialize(actual,peak,bytes): {==}
+law missing_claim_cannot_release:
+ for epoch: Nat
+ {release_allowed(Idle{},epoch) == False{} : Bool}
+def missing_claim_cannot_release(epoch): {==}
+law existing_claim_refuses_admission:
+ for epoch: Nat
+ for workers: Nat
+ {admission_available(Claimed{epoch,workers}) == False{} : Bool}
+def existing_claim_refuses_admission(epoch,workers): {==}
+law observer_loss_preserves_owner:
+ for owner: Reservation
+ {observer_lost(owner) == owner : Reservation}
+def observer_loss_preserves_owner(owner): {==}
 law settled_after_unneeded:
  for position: Position
  {needs_after(Settled{},position) == False{} : Bool}

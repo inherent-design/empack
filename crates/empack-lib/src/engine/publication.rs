@@ -33,6 +33,7 @@ mod creation;
 mod payload_cleanup;
 mod recovery;
 mod retention;
+mod storage_budget;
 pub use payload_cleanup::{PreparedPayloadRetirement, RetiredPublicationPayloads};
 mod root_state;
 pub use creation::{PreparedCreationRecovery, PreparedRootCreation};
@@ -46,6 +47,7 @@ pub(crate) struct Publisher {
     host: Dir,
     // Diagnostic coordinates only; all publication continues through `host`.
     location: std::path::PathBuf,
+    storage: Option<super::retained_cleanup::budget::WorkerHold>,
 }
 
 /// Read-only coordinates for recovery presentation, never publication authority.
@@ -79,6 +81,8 @@ pub(super) struct InstanceRunLease {
     _publication: File,
     state: Dir,
     marker: Option<Vec<u8>>,
+    host_state: std::path::PathBuf,
+    host_binding: ObjectIdentity,
 }
 mod instance_runtime;
 pub(super) use instance_runtime::PendingRuntime;
@@ -180,6 +184,10 @@ pub struct PublicationReceipt {
     /// None on older receipts and directory creation, which has no recovery-copy set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_retirement: Option<PayloadRetirement>,
+    /// Publication succeeded, but its accounting acknowledgement requires inspection.
+    /// This must never be presented as permission to replay publication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_accounting_pending: Option<String>,
 }
 impl PublicationReceipt {
     pub fn retirement_warning(&self) -> Option<&str> {
@@ -278,6 +286,14 @@ struct JournalCapture {
 impl Publisher {
     /// Acquire only during authorized execution, never during a preview.
     pub(super) fn lease_instance(&self, root: &ProjectReadRoot) -> Result<InstanceRunLease> {
+        if let Some(owner) = self.admit_storage(
+            super::retained_cleanup::budget::Purpose::RuntimeEvidence,
+            storage_budget::metadata_charge(),
+            1,
+            &Cancellation::default(),
+        )? {
+            return owner.metadata(|publisher| publisher.lease_instance(root));
+        }
         let state = self.project_state(root)?;
         let run = lock_file(&state, "instance-run.lock")?;
         run.try_lock().context("Instance is already running")?;
@@ -296,6 +312,8 @@ impl Publisher {
             marker: None,
             _run: run,
             _publication: publication,
+            host_state: self.location.clone(),
+            host_binding: native::directory_identity(&self.host)?,
         })
     }
 
@@ -308,6 +326,7 @@ impl Publisher {
         Ok(Self {
             host: open_private_directory(host_state, create)?,
             location: std::path::absolute(host_state).unwrap_or_else(|_| host_state.into()),
+            storage: None,
         })
     }
 
@@ -381,6 +400,25 @@ impl Publisher {
         cancel: &Cancellation,
         hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
     ) -> Result<PublicationReceipt> {
+        // Unsupported durable evidence must refuse before even accounting metadata
+        // is created. Revalidate again inside the admitted native write below.
+        JournalBinding::capture(root.binding)?;
+        for change in verified.plan().changes() {
+            let path = ProjectLayout::path(change.target())?;
+            if let Some(Observation::File(file)) = verified.base().entries().get(&path) {
+                JournalBinding::capture(file.object)?;
+            }
+        }
+        if let Some(owner) = self.admit_storage(
+            super::retained_cleanup::budget::Purpose::Publication,
+            storage_budget::publication_charge(verified.plan())?,
+            1,
+            cancel,
+        )? {
+            return owner.publication(|publisher| {
+                publisher.publish_with_hook(root, verified, cancel, hook)
+            });
+        }
         let (plan, mut stage, base) = verified.into_parts();
         // Admit durable evidence before creating coordination or retention state.
         let root_binding = JournalBinding::capture(root.binding)?;
@@ -573,6 +611,17 @@ impl Publisher {
         root: &ProjectReadRoot,
         expected: Option<&PreparedRecovery>,
     ) -> Result<PublicationReceipt> {
+        if self.storage.is_none() {
+            self.recovery_storage_charge(root)?;
+        }
+        if let Some(owner) = self.admit_storage_measuring(
+            super::retained_cleanup::budget::Purpose::Publication,
+            0,
+            &Cancellation::default(),
+            || self.recovery_storage_charge(root),
+        )? {
+            return owner.publication(|publisher| publisher.recover_checked(root, expected));
+        }
         let state = self.project_state(root)?;
         let _lock = lock(&state)?;
         let mut journal = load_journal(&state)?.context("No publication journal exists")?;
@@ -618,6 +667,17 @@ impl Publisher {
         expected: Option<&PreparedRecovery>,
         hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
     ) -> Result<PublicationReceipt> {
+        if self.storage.is_none() {
+            self.recovery_storage_charge(root)?;
+        }
+        if let Some(owner) = self.admit_storage_measuring(
+            super::retained_cleanup::budget::Purpose::Publication,
+            0,
+            &Cancellation::default(),
+            || self.recovery_storage_charge(root),
+        )? {
+            return owner.publication(|publisher| publisher.restore_checked(root, expected, hook));
+        }
         let state = self.project_state(root)?;
         let _lock = lock(&state)?;
         let mut journal = load_journal(&state)?.context("No publication journal exists")?;
@@ -1391,6 +1451,7 @@ fn receipt(journal: &Journal) -> PublicationReceipt {
         directory_synced: cfg!(unix),
         executable_bits_verified: cfg!(unix),
         payload_retirement: None,
+        storage_accounting_pending: None,
     }
 }
 

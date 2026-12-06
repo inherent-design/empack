@@ -290,7 +290,19 @@ async fn save(
     )?;
     let record = scope.accept(record.wait().await?)?.transpose()?;
     let ((data, record), _record_reservation) = record.into_parts();
-    let save_guard = crate::engine::retained_cleanup::begin_save(scope, state.clone()).await?;
+    let retained_bytes = data.content.values().try_fold(0u64, |sum, file| {
+        sum.checked_add(file.lease().len())
+            .context("Instance retention size overflow")
+    })?;
+    let save_guard = crate::engine::retained_cleanup::begin_bounded_save(
+        scope,
+        state.clone(),
+        crate::engine::retained_cleanup::budget::Purpose::SavedInstance,
+        retained_bytes,
+        data.content.len(),
+    )
+    .await?;
+    let store_hold = save_guard.hold();
     let content_state = state.clone();
     let work = scope.spawn_blocking(
         resources(256 << 10),
@@ -300,9 +312,10 @@ async fn save(
         },
         move |cancel| {
             cancel.check()?;
-            FileContentStore::open(
+            FileContentStore::open_retaining(
                 &content_state.join("pending-instance-content"),
                 ContentStoreLimits::default(),
+                store_hold,
             )
         },
     )?;
@@ -310,24 +323,27 @@ async fn save(
     for file in data.content.values() {
         content.publish_verified(scope, file.clone()).await?;
     }
+    drop(content);
     let memory = store::record_memory(store::encoded_bytes(&record, Kind::Instance.maximum())?)?;
     let work = scope.spawn_blocking(
-        resources(memory),
+        crate::engine::retained_cleanup::inventory_resources(resources(memory)),
         ResourceRequest::default(),
         move |cancel| {
-            let _guard = save_guard;
             ensure!(
                 data.instance.base(&cancel)? == record.base,
                 "Instance changed before suspension"
             );
-            store::save(
+            let result = store::save_retaining(
                 &state,
                 Kind::Instance,
                 &target,
                 &record,
                 prior.as_ref().map(|p| &p.saved),
                 &cancel,
-            )
+                save_guard.hold(),
+            )?;
+            save_guard.finish()?;
+            Ok::<_, anyhow::Error>(result)
         },
     )?;
     let saved = scope

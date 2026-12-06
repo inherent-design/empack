@@ -14853,6 +14853,68 @@
             "Absent-state preview creates no files; dry-run and declined approval preserve selected project/state",
             "Cleanup receipts distinguish logical removals from original publication disposition and release retained reservations"
           ]
+        },
+        {
+          "id": "UX-078.private-state-capacity",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::retained_cleanup::budget::tests::metadata_inventory_counts_every_namespace_and_never_reads_payloads",
+            "empack-lib::engine::retained_cleanup::budget::tests::incomplete_or_cancelled_inventory_cannot_be_reported_as_empty_capacity",
+            "empack-lib::engine::retained_cleanup::budget::tests::capacity_accounting_refuses_overflow_and_finite_limit_exhaustion",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::a_worker_keeps_native_ownership_after_its_observer_drops",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::finishing_before_worker_retirement_preserves_the_claim",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::interrupted_writes_remain_charged_after_restart_reconciliation",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::finite_capacity_refuses_before_creating_a_payload_or_claim",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::changed_claim_identity_is_not_released_even_when_bytes_match",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::corrupt_or_foreign_claims_are_not_reconciled_as_empty_storage",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::corrupt_prior_receipt_prevents_release_and_unknown_neighbors_are_preserved",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::exceeded_peak_cannot_be_reported_as_successful_release",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::retained_content_backing_keeps_capacity_until_its_last_worker_handle_closes",
+            "empack-lib::engine::publication::tests::private_state_capacity_owner_refuses_publication_before_project_effects",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::pre_admission_temporary_files_remain_charged_without_locking_out_new_work",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::retained_capacity_is_bound_to_its_actual_write_purpose",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::budget_control_crash_worker",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::actual_control_record_process_exits_preserve_charges_and_allow_restart",
+            "empack-lib::engine::retained_cleanup::tests::abandoned_save_backing_keeps_resource_and_cleanup_ownership_until_retirement"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Complete bounded metadata inventory includes every namespace and opaque leaf; overflow, cancelled/incomplete traversal and finite byte/count exhaustion refuse admission",
+            "Native ownership persists through worker/backing holds after observer loss; close-before-retirement, changed record identity, corrupt/foreign canonical claims/reports retain accounting evidence. Noncanonical neighbors remain untouched and charged.",
+            "Restart reconciles actual stored charges without deleting payloads or replaying publication; overruns remain visible",
+            "Common capacity ownership refuses a competing native publication before project effects; repeated settled publication keeps measured metadata/entry usage bounded",
+            "Budget holds admit only their selected write purpose and nested root association; saved-content retention cannot authorize project publication",
+            "Seven actual subprocess exits at allocation/write/sync/canonical publication/payload/reconciliation/removal points preserve stored data, partial metadata and bounded restart admission; process exits are not power-loss qualification",
+            "After a save observer drops, actual retained backing still owns its file-handle admission and excludes explicit empty-category cleanup; only backing retirement releases those obligations and permits exact cleanup"
+          ]
+        },
+        {
+          "id": "UX-078.private-state-symlink-observation",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::retained_cleanup::budget::tests::symlink_targets_remain_outside_the_private_state_inventory",
+            "empack-lib::engine::publication::tests::replaced_private_state_path_cannot_receive_another_roots_budget_record"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Inventory charges the symlink entry and never traverses or reads its external target",
+            "Replacing the selected private-state pathname cannot create budget controls in a foreign root or change source bytes; native identity is checked before accounting effects"
+          ]
         }
       ],
       "owner_now": [

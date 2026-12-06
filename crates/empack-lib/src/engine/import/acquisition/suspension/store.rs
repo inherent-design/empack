@@ -51,6 +51,7 @@ pub(super) fn observe(
 ) -> Result<Option<PendingImportCleanup>> {
     Ok(native::observe(state, Kind::Import, target, cancel)?.map(PendingImportCleanup))
 }
+#[cfg(test)]
 pub(super) fn save(
     state: &Path,
     target: &Path,
@@ -63,8 +64,27 @@ pub(super) fn save(
         Kind::Import,
         target,
         record,
+        prior.map(|p| &p.0),
+        cancel,
+    )
+    .map(SavedImportRecord)
+}
+pub(super) fn save_retaining(
+    state: &Path,
+    target: &Path,
+    record: &Record,
+    prior: Option<&SavedImportRecord>,
+    cancel: &Cancellation,
+    hold: crate::engine::retained_cleanup::budget::WorkerHold,
+) -> Result<SavedImportRecord> {
+    native::save_retaining(
+        state,
+        Kind::Import,
+        target,
+        record,
         prior.map(|prior| &prior.0),
         cancel,
+        hold,
     )
     .map(SavedImportRecord)
 }

@@ -2,6 +2,7 @@
   "schema": 1,
   "status": "unittest identities classified; fixture/helper checks are not consumer or final-package execution",
   "tests": [
+    {"id": "python::test_specifications.SpecificationEvidence.test_storage_budget_evidence_requires_complete_typed_cases_and_exact_results", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_specifications.SpecificationEvidence.test_unknown_fixtures_and_changed_or_missing_outcomes_fail_admission", "boundary": "U", "requirements": ["UX-058"]},
     {"id": "python::test_specifications.SpecificationEvidence.test_publication_policy_and_accounting_fields_cannot_be_dropped_or_relabelled", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_release_archive.ReleaseArchiveAdmission.test_license_is_preserved_without_changing_executable_identity", "boundary": "H", "requirements": ["UX-085"]},

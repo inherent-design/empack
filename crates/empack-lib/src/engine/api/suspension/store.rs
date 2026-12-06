@@ -174,18 +174,19 @@ pub(super) fn read(selected: Selected, cancel: &Cancellation) -> Result<Option<L
         documents_match,
     }))
 }
-pub(super) fn save(
+pub(super) fn save_retaining(
     state: &Path,
     workspace: &WorkspaceSnapshot,
     value: &record::Record,
     saved: Option<SavedBuildRecord>,
     cancel: &Cancellation,
+    hold: crate::engine::retained_cleanup::budget::WorkerHold,
 ) -> Result<(bool, String, [u8; 32])> {
     cancel.check()?;
     workspace
         .root()
         .revalidate(workspace.observations(), cancel)?;
-    let publisher = Publisher::open(state)?;
+    let publisher = Publisher::open_retaining(state, hold)?;
     publisher.retain_root_association(workspace.root())?;
     let name = format!("{}.json", publisher.bound_root_key(workspace.root())?);
     let directory = open_private_directory(&state.join("pending-builds"), true)?;

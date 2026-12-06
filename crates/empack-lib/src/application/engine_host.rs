@@ -531,6 +531,12 @@ fn show_retirement_warning(session: &dyn Session, receipt: &ExecutionReceipt) {
     if let Some(message) = receipt.publication().and_then(|p| p.retirement_warning()) {
         session.display().status().warning(message);
     }
+    if let Some(message) = receipt
+        .publication()
+        .and_then(|p| p.storage_accounting_pending.as_deref())
+    {
+        session.display().status().warning(message);
+    }
 }
 
 // A launch can fail after the runtime ran and retired. Publication wording must

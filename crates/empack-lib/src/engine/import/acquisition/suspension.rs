@@ -342,7 +342,20 @@ pub async fn save_pending_import(
         strong: policy == SourceEvidencePolicy::StrongSourceRequired,
         files,
     };
-    let save_guard = crate::engine::retained_cleanup::begin_save(scope, state.clone()).await?;
+    let save_guard = crate::engine::retained_cleanup::begin_bounded_save(
+        scope,
+        state.clone(),
+        crate::engine::retained_cleanup::budget::Purpose::SavedImport,
+        total
+            .checked_add(archive.lease().len())
+            .context("Saved archive size overflow")?,
+        provided
+            .len()
+            .checked_add(1)
+            .context("Saved archive entry count overflow")?,
+    )
+    .await?;
+    let store_hold = save_guard.hold();
     let selected = state.clone();
     let work = scope.spawn_blocking(
         ResourceRequest {
@@ -356,9 +369,10 @@ pub async fn save_pending_import(
         },
         move |cancel| {
             cancel.check()?;
-            FileContentStore::open(
+            FileContentStore::open_retaining(
                 &selected.join("pending-import-content"),
                 ContentStoreLimits::default(),
+                store_hold,
             )
         },
     )?;
@@ -367,13 +381,22 @@ pub async fn save_pending_import(
     for content in provided.into_values() {
         content_store.publish_verified(scope, content).await?;
     }
+    drop(content_store);
     let bytes = native::encoded_bytes(&record, Kind::Import.maximum())?;
     let work = scope.spawn_blocking(
-        resources(bytes)?,
+        crate::engine::retained_cleanup::inventory_resources(resources(bytes)?),
         ResourceRequest::default(),
         move |cancel| {
-            let _save_guard = save_guard;
-            store::save(&state, &target, &record, prior.as_ref(), &cancel)
+            let result = store::save_retaining(
+                &state,
+                &target,
+                &record,
+                prior.as_ref(),
+                &cancel,
+                save_guard.hold(),
+            )?;
+            save_guard.finish()?;
+            Ok::<_, anyhow::Error>(result)
         },
     )?;
     Ok(scope

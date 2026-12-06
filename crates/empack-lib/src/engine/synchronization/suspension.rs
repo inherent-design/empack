@@ -375,7 +375,15 @@ pub async fn save_pending_sync(
         },
     )?;
     let record = scope.accept(record.wait().await?)?.transpose()?;
-    let save_guard = crate::engine::retained_cleanup::begin_save(scope, state.clone()).await?;
+    let save_guard = crate::engine::retained_cleanup::begin_bounded_save(
+        scope,
+        state.clone(),
+        crate::engine::retained_cleanup::budget::Purpose::SavedSync,
+        total,
+        acquired.len(),
+    )
+    .await?;
+    let store_hold = save_guard.hold();
     let selected_state = state.clone();
     let work = scope.spawn_blocking(
         resources(1 << 20),
@@ -385,9 +393,10 @@ pub async fn save_pending_sync(
         },
         move |cancel| {
             cancel.check()?;
-            FileContentStore::open(
+            FileContentStore::open_retaining(
                 &selected_state.join("pending-sync-content"),
                 ContentStoreLimits::default(),
+                store_hold,
             )
         },
     )?;
@@ -395,24 +404,26 @@ pub async fn save_pending_sync(
     for file in acquired.into_values() {
         content.publish_verified(scope, file.content).await?;
     }
+    drop(content);
     let memory = store::record_memory(store::encoded_bytes(
         &*record,
         Kind::Synchronization.maximum(),
     )?)?;
     let work = scope.spawn_blocking(
-        resources(memory),
+        crate::engine::retained_cleanup::inventory_resources(resources(memory)),
         ResourceRequest::default(),
         move |cancel| {
-            let _save_guard = save_guard;
-            store::save(
+            let result = store::save_retaining(
                 &state,
                 Kind::Synchronization,
                 &context.target,
                 &*record,
                 prior.as_ref().map(|saved| &saved.0),
                 &cancel,
-            )
-            .map(SavedSyncRecord)
+                save_guard.hold(),
+            )?;
+            save_guard.finish()?;
+            Ok::<_, anyhow::Error>(SavedSyncRecord(result))
         },
     )?;
     Ok(scope

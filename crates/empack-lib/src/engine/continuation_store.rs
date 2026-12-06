@@ -333,6 +333,7 @@ pub(in crate::engine) fn read<R: BoundRecord>(
         record,
     )))
 }
+#[cfg(test)]
 pub(in crate::engine) fn save<R: BoundRecord>(
     state: &Path,
     kind: Kind,
@@ -340,6 +341,38 @@ pub(in crate::engine) fn save<R: BoundRecord>(
     record: &R,
     prior: Option<&SavedRecord>,
     cancel: &Cancellation,
+) -> Result<SavedRecord> {
+    use crate::engine::retained_cleanup::budget::{Budget, Charge, Purpose};
+    let reservation = Budget::admit(
+        state,
+        Purpose::RootAssociation,
+        Charge {
+            bytes: 64 << 20,
+            objects: 32,
+        },
+        4,
+        cancel,
+    )?;
+    let value = save_retaining(
+        state,
+        kind,
+        target,
+        record,
+        prior,
+        cancel,
+        reservation.hold(),
+    )?;
+    reservation.finish()?;
+    Ok(value)
+}
+pub(in crate::engine) fn save_retaining<R: BoundRecord>(
+    state: &Path,
+    kind: Kind,
+    target: &Path,
+    record: &R,
+    prior: Option<&SavedRecord>,
+    cancel: &Cancellation,
+    hold: crate::engine::retained_cleanup::budget::WorkerHold,
 ) -> Result<SavedRecord> {
     cancel.check()?;
     let (name, binding) = bind_for(state, kind, target, cancel)?;
@@ -351,7 +384,7 @@ pub(in crate::engine) fn save<R: BoundRecord>(
     // never create these associations. Release each publication lock before taking
     // the continuation lock; parent and target acquisition are never nested.
     let (parent, leaf, _) = location(state, target)?;
-    let publisher = Publisher::open(state)?;
+    let publisher = Publisher::open_retaining(state, hold)?;
     publisher.retain_root_association(&parent)?;
     if binding.project.is_some() {
         let project = ProjectReadRoot::open_child(&parent, &leaf)?;

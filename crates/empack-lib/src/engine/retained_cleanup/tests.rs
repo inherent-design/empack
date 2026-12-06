@@ -34,6 +34,78 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     result
 }
 #[tokio::test]
+async fn abandoned_save_backing_keeps_resource_and_cleanup_ownership_until_retirement() {
+    let scratch = tempfile::tempdir().unwrap();
+    let state = scratch.path().join("state");
+    let (runtime, governor) = runtime();
+    let observed_governor = governor.clone();
+    let mut handle = runtime
+        .start(move |mut scope| async move {
+            let result = async {
+                let save = begin_bounded_save(
+                    &mut scope,
+                    state.clone(),
+                    budget::Purpose::SavedBuild,
+                    7,
+                    1,
+                )
+                .await?;
+                let backing = FileContentStore::open_retaining(
+                    &state.join("pending-content"),
+                    ContentStoreLimits::default(),
+                    save.hold(),
+                )?;
+                let content = verify_stream(
+                    &mut b"payload".as_slice(),
+                    &ExpectedContent {
+                        digests: None,
+                        size: None,
+                        accepted_observation: None,
+                    },
+                    7,
+                    SourceEvidencePolicy::Compatibility,
+                    InitialObservation::Accepted,
+                    &Cancellation::default(),
+                )?;
+                backing.publish_verified(&mut scope, content).await?;
+                drop(save); // The observer and its cleanup guard are gone; backing is still live.
+                let held = observed_governor.status().reserved.open_files;
+                let plan = prepare(&mut scope, state.clone()).await?.unwrap();
+                let before = snapshot(&state);
+                let outcome = execute(&mut scope, plan).await;
+                eprintln!(
+                    "after observer loss: retained file admission={held}, cleanup refused={}",
+                    outcome.is_err()
+                );
+                assert!(
+                    held >= 4,
+                    "The actual backing lost admission with its observer"
+                );
+                assert!(
+                    outcome.is_err(),
+                    "Cleanup must not discharge a still-live save backing"
+                );
+                assert_eq!(snapshot(&state), before);
+                drop(backing);
+                let plan = prepare(&mut scope, state.clone()).await?.unwrap();
+                assert_eq!(
+                    execute(&mut scope, plan).await?,
+                    vec![("pending-content", 7)]
+                );
+                Ok::<_, anyhow::Error>(())
+            }
+            .await;
+            Ok(result)
+        })
+        .unwrap();
+    match &*handle.wait().await {
+        OperationOutcome::Completed(value) => value.as_ref().unwrap(),
+        OperationOutcome::Failed(error) => panic!("{error}"),
+    };
+    runtime.shutdown().await;
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+#[tokio::test]
 async fn retained_cleanup_preserves_pending_categories_live_leases_and_unowned_state() {
     let root = tempfile::tempdir().unwrap();
     let state = root.path().join("state");
