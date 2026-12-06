@@ -100,6 +100,22 @@ pub struct OperationStatus<T> {
     pub phase: OperationPhase,
     pub terminal: Option<Arc<OperationOutcome<T>>>,
 }
+#[derive(Default)]
+struct ProgressObservation {
+    latest: Option<WorkProgress>,
+    closed: bool,
+}
+impl ProgressObservation {
+    fn report(&mut self, progress: WorkProgress) {
+        if !self.closed {
+            self.latest = Some(progress);
+        }
+    }
+    fn finish(&mut self) {
+        self.closed = true;
+        self.latest = None;
+    }
+}
 struct Entry<T> {
     scope: Arc<ScopeInner>,
     status: watch::Sender<Arc<OperationStatus<T>>>,
@@ -173,7 +189,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
         let operation_cancel = Cancellation::default();
         let scope = Arc::new(ScopeInner {
             operation: id,
-            progress: Arc::new(Mutex::new(None)),
+            progress: Arc::new(Mutex::new(ProgressObservation::default())),
             governor: self.governor.clone(),
             cancel: operation_cancel.child(),
             operation_cancel,
@@ -212,6 +228,9 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                 (Ok(Err(error)), _) | (_, Err(error)) => OperationOutcome::Failed(error),
                 (Err(_), _) => OperationOutcome::Failed(RuntimeError::Panicked),
             };
+            // The same observation lock excludes a racing escaped callback. Retiring
+            // workers may still report; a completed result cannot revive provisional work.
+            locked(&owned_scope.progress).finish();
             // Store first; watch notifications are hints and can be missed or coalesced.
             final_status.send_replace(Arc::new(OperationStatus {
                 phase: OperationPhase::Terminal,
@@ -309,14 +328,15 @@ pub struct OperationHandle<T> {
     receiver: watch::Receiver<Arc<OperationStatus<T>>>,
     cancel: Cancellation,
     cancel_on_drop: bool,
-    progress: Arc<Mutex<Option<WorkProgress>>>,
+    progress: Arc<Mutex<ProgressObservation>>,
 }
 impl<T> OperationHandle<T> {
     pub fn id(&self) -> OperationId {
         self.id
     }
+    /// Coalesced live work only. Terminal completion clears and permanently closes this sink.
     pub fn progress(&self) -> Option<WorkProgress> {
-        locked(&self.progress).clone()
+        locked(&self.progress).latest.clone()
     }
     pub fn status(&self) -> Arc<OperationStatus<T>> {
         self.receiver.borrow().clone()
@@ -354,7 +374,7 @@ struct ScopeState {
 }
 struct ScopeInner {
     operation: OperationId,
-    progress: Arc<Mutex<Option<WorkProgress>>>,
+    progress: Arc<Mutex<ProgressObservation>>,
     governor: ResourceGovernor,
     cancel: Cancellation,
     operation_cancel: Cancellation,
@@ -392,13 +412,13 @@ pub struct WorkScope {
 }
 impl WorkScope {
     pub(super) fn report_progress(&self, progress: WorkProgress) {
-        *locked(&self.inner.progress) = Some(progress);
+        locked(&self.inner.progress).report(progress);
     }
 
     /// An observation sink, without worker, storage or execution authority.
     pub(super) fn progress_reporter(&self) -> impl Fn(WorkProgress) + Send + Sync + use<> {
         let progress = self.inner.progress.clone();
-        move |observation| *locked(&progress) = Some(observation)
+        move |observation| locked(&progress).report(observation)
     }
 
     /// Reserve retained storage before a worker can write it. The storage owner receives the

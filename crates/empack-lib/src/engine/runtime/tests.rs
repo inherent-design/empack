@@ -19,6 +19,37 @@ fn runtime<T: Send + Sync + 'static>() -> (OperationRuntime<T>, ResourceGovernor
     (OperationRuntime::new(governor.clone(), 4), governor)
 }
 #[tokio::test]
+async fn escaped_progress_reporters_cannot_present_work_after_terminal_completion() {
+    let (runtime, governor) = runtime::<u8>();
+    let (send_reporter, reporter) = oneshot::channel();
+    let (release, released) = oneshot::channel();
+    let mut owner = runtime
+        .start(move |scope| async move {
+            scope.report_progress(WorkProgress::SavingCachedContent);
+            send_reporter.send(scope.progress_reporter()).ok().unwrap();
+            released.await.unwrap();
+            Ok(5)
+        })
+        .unwrap();
+    let reporter = reporter.await.unwrap();
+    let mut observer = runtime.observe(owner.id()).unwrap();
+    assert_eq!(owner.progress(), Some(WorkProgress::SavingCachedContent));
+    reporter(WorkProgress::PublishingChanges);
+    assert_eq!(observer.progress(), Some(WorkProgress::PublishingChanges));
+    release.send(()).unwrap();
+    let outcome = owner.wait().await;
+    assert!(matches!(&*outcome, OperationOutcome::Completed(5)));
+    assert_eq!(owner.progress(), None);
+    reporter(WorkProgress::RevalidatingInputs);
+    assert_eq!(observer.progress(), None);
+    assert!(Arc::ptr_eq(&outcome, &observer.wait().await));
+    assert!(runtime.release_completed(owner.id()));
+    reporter(WorkProgress::CheckingConflicts);
+    assert_eq!(observer.progress(), None);
+    assert!(Arc::ptr_eq(&outcome, &observer.wait().await));
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+#[tokio::test]
 async fn missed_notifications_retain_terminal_results_and_explicit_eviction() {
     let (runtime, _) = runtime::<u8>();
     let mut first = runtime.start(|_| async { Ok(42) }).unwrap();

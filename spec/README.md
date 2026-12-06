@@ -1,5 +1,7 @@
 # Maintained specifications
 
+The [operation observation contract](operations/README.md) closes provisional progress at terminal completion while preserving the independently retained result. It does not change result-priority policy or prove native worker retirement.
+
 Empack owns these development contracts, executable bounded models, and small regression fixtures. They are checked without a sibling checkout, private capture, or proof runtime in the shipped product. [Adoption provenance](adoption.json) identifies the selected research revision, original source hashes, license, and deliberately limited adaptation.
 
 The expanded [publication, custody, and retirement contract](publication/README.md) selects durable storage bounds, terminal discharge, conditional reclamation progress, compatibility, and native refinement obligations. Its maintained Lean model proves root safety, idempotent retirement, conditional retirement progress, reservation/charge bounds, single-owner admission, stale-token and live-worker release refusal, preservation of actual charges during reconciliation, and absence of double charging while materializing an admitted peak. Bend independently checks ownership/refusal laws and executes twelve authored reservation cases alongside eighteen payload-policy cases. Complete native root discovery, measured bytes, physical cleanup, restart, and concurrency refinement remain implementation gates; the existing subscription/migration checks do not cover them by implication.

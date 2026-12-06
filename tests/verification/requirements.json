@@ -15882,6 +15882,27 @@
           "assertions": [
             "Fixed server-only compilation preserves library feature activation and identical discovery/execution targets; full workspace and private-driver suites retain their separate compilation boundaries"
           ]
+        },
+        {
+          "id": "UX-080.terminal-progress-is-closed",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::runtime::tests::escaped_progress_reporters_cannot_present_work_after_terminal_completion"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Live callbacks coalesce to the latest work observation before completion",
+            "Terminal completion clears work and permanently closes the observation sink; escaped callbacks cannot revive it before or after registry release",
+            "Owner and observer retain the same terminal result Arc and resources return to zero; progress does not prove worker retirement"
+          ]
         }
       ],
       "owner_now": [

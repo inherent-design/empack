@@ -1,0 +1,9 @@
+# Operation observations
+
+The [Lean contract](Contract.lean) proves eight general laws, including preservation through an arbitrary list of late callbacks. The [Bend model](Contract.bend) checks five independent laws. Work is a coalesced latest observation; it carries neither publication authority nor proof of worker retirement. Once the owner admits terminal completion, callbacks cannot revive work or replace the retained result. The model's natural numbers stand for opaque observations and results, not paths, worker identities, or serialized API values.
+
+The owning Rust runtime closes its shared progress cell only after joining retained workers and before publishing terminal status. The real asynchronous `escaped_progress_reporters_cannot_present_work_after_terminal_completion` test retains a callback outside its scope, observes live phase changes, completes the driver, invokes late callbacks before and after registry release, and checks the same retained result Arc. Existing dropped-handle, blocked file-owner, panic, shutdown, and stale-attempt tests retain their independent ownership assertions.
+
+Run `python3 scripts/verify.py specifications --output target/verification-specifications` with the pinned Lean and Bend tools. This checks the general laws; it does not run Rust or establish scheduler, filesystem, process, or power-loss refinement. The native test and final product/platform gates remain separate. There is no new event stream or public status variant.
+
+Historical late-write and compound-failure observations remain attributed in [adoption.json](../adoption.json). This band changes progress closure only. Driver-versus-retirement failure priority and preservation of compound causes remain a separate selected implementation decision; these observation proofs do not establish it.

@@ -144,10 +144,20 @@ def check(root, attempt, environment, checked, sha256):
     publication = publication_check(root, attempt, tools, worker, checked, sha256)
     from verification.dependency_specification import check as dependency_check
     dependencies = dependency_check(root, attempt, tools, worker, checked, sha256)
+    module = attempt / "spec/operations/Contract.olean"
+    module.parent.mkdir(parents=True)
+    checked([tools["lean"]["path"], "-DwarningAsError=true", "-o", str(module),
+             "spec/operations/Contract.lean"], attempt, "operations-lean-laws", worker)
+    verdict = checked([tools["bend"]["path"], "spec/operations/Contract.bend", "--verdict"],
+                      attempt, "operations-bend-laws", worker)
+    if verdict.strip() != "ALL PROOFS CHECK":
+        raise ValueError("Operation observation Bend verdict incomplete")
     return {"tools": tools, "lean_version": version.strip(), "bend_version": bend_version.splitlines()[0],
             "cases": [r["id"] for r in rows],
             "outcomes": outcomes, "changed_outcome_control": "rejected",
             "migration_outcomes": migration_outcomes,
             "publication": publication,
             "dependencies": dependencies,
+            "operations": {"lean_laws": 8, "bend_laws": 5,
+                           "scope": "Provisional observations and terminal absorption; retirement is an admitted native premise"},
             "driver_sha256": {p.name: sha256(p) for p in (attempt / "cases.bend", driver)}}

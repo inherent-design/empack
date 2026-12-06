@@ -86,5 +86,18 @@
     ],
     "requirement": "UX-031",
     "qualification": "General Lean conservation/refusal rules and finite Bend admission/relevance projections only. Freshness, complete-lock decoding/equality, grants, graph evidence extraction and native footprint require independent Rust/API/CLI gates; final feature/platform/product qualification pending."
+  },
+  "operations": {
+    "contract": "operations/Contract.lean",
+    "model": "operations/Contract.bend",
+    "provenance": "New desired0.8.9 observation policy; historical source-module late-callback and compound-error observations remain unchanged.",
+    "comparison_source": {
+      "path": "applications/empack/OPERATIONS.md",
+      "revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+      "sha256": "106fdbab634859e68323fafafd96c9db15cc0dcc412351f786ace0bb0ce408cb"
+    },
+    "implementation": "crates/empack-lib/src/engine/runtime.rs",
+    "requirement": "UX-080",
+    "qualification": "Eight general Lean laws and five Bend laws over provisional observations; native callback/retirement tests are independent. No scheduler refinement, event ordering, all fault preservation, OS retirement, or whole-result policy is implied."
   }
 }
