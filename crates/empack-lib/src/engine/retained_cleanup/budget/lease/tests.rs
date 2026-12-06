@@ -180,6 +180,34 @@ fn corrupt_or_foreign_claims_are_not_reconciled_as_empty_storage() {
 }
 
 #[test]
+fn older_capacity_claim_without_optional_space_observations_remains_reconcilable() {
+    let (_scratch, path, budget) = fixture();
+    drop(reserve(&budget));
+    fs::write(path.join("held-payload"), b"keep retained bytes").unwrap();
+    let (claim, _) = budget.inner.read_claim().unwrap().unwrap();
+    let mut value = serde_json::to_value(&claim).unwrap();
+    value
+        .as_object_mut()
+        .unwrap()
+        .remove("total_space_observed");
+    value.as_object_mut().unwrap().remove("free_margin_bytes");
+    write_record(&budget.inner.control, RECORD, &value).unwrap();
+    let (older, _) = budget.inner.read_claim().unwrap().unwrap();
+    assert!(older.total_space_observed.is_none());
+    assert!(older.free_margin_bytes.is_none());
+    assert!(
+        budget
+            .reconcile_retired(&Cancellation::default())
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        fs::read(path.join("held-payload")).unwrap(),
+        b"keep retained bytes"
+    );
+}
+
+#[test]
 fn corrupt_prior_receipt_prevents_release_and_unknown_neighbors_are_preserved() {
     {
         let (_scratch, path, budget) = fixture();

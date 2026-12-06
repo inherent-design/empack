@@ -90,6 +90,10 @@ struct Claim {
     namespaces: usize,
     /// Available to this caller immediately before admission; external writers can change it.
     available_space_observed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    total_space_observed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    free_margin_bytes: Option<u64>,
 }
 struct Witness {
     identity: ObjectIdentity,
@@ -367,6 +371,14 @@ impl Budget {
                 self.inner.limits.objects,
                 self.inner.limits.namespaces
             );
+            let space = super::space::admit(
+                &self.inner.root,
+                &self.inner.location,
+                additional.add(Charge {
+                    bytes: METADATA_BYTES,
+                    objects: METADATA_OBJECTS,
+                })?,
+            )?;
             let claim = Claim {
                 schema: 1,
                 root: self.inner.binding,
@@ -374,14 +386,9 @@ impl Budget {
                 owner,
                 ceiling,
                 namespaces,
-                available_space_observed: super::space::admit(
-                    &self.inner.root,
-                    &self.inner.location,
-                    additional.add(Charge {
-                        bytes: METADATA_BYTES,
-                        objects: METADATA_OBJECTS,
-                    })?,
-                )?,
+                available_space_observed: space.available,
+                total_space_observed: Some(space.total),
+                free_margin_bytes: Some(space.margin),
             };
             ensure!(
                 serde_json::to_vec(&claim)?.len() as u64 <= RECORD_BYTES,
