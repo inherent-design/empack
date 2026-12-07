@@ -157,7 +157,7 @@ pub(super) async fn prepare(
             let recovery = if has_publication {
                 let root = root.context("Publication recovery requires an existing root")?;
                 let prepared = publisher
-                    .prepare_recovery(&root, request.action)?
+                    .prepare_recovery_with_cancel(&root, request.action, &cancel)?
                     .context("No pending publication recovery exists")?;
                 RecoveryOperation::Publication { root, prepared }
             } else {

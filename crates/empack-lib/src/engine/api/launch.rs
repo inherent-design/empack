@@ -150,9 +150,13 @@ pub(super) async fn run(
                 ..config.resources.prepared
             },
             move |cancel| {
-                let lease = prepared
+                let mut lease = prepared
                     .instance
                     .launch_lease(&config.state_root, &cancel)?;
+                cancel.check()?;
+                // Native metadata inventory and durable marker I/O stay in the
+                // admitted blocking worker, before the runtime can be spawned.
+                lease.begin()?;
                 Ok::<_, anyhow::Error>((prepared, lease))
             },
         )?;
@@ -169,9 +173,8 @@ pub(super) async fn run(
                 ..Default::default()
             },
             move |cancel| async move {
-                let ((prepared, mut lease), _lease_reservation) = leased.into_parts();
+                let ((prepared, lease), _lease_reservation) = leased.into_parts();
                 let (prepared, _prepared_reservation) = prepared.into_parts();
-                lease.begin()?;
                 let status = match prepared.java {
                     Some(required) => check_java(&prepared.command, required, cancel.clone()).await
                         .context(RuntimeRecoveryRequired)?,

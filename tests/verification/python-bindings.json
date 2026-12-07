@@ -2,6 +2,12 @@
   "schema": 1,
   "status": "unittest identities classified; fixture/helper checks are not consumer or final-package execution",
   "tests": [
+    {"id": "python::test_specifications.SpecificationEvidence.test_bend_kernel_resolves_the_admitted_lean_without_ambient_toolchain", "boundary": "U", "requirements": ["UX-058"]},
+    {"id": "python::test_specifications.SpecificationEvidence.test_association_fixtures_keep_canonical_and_scratch_roles_separate", "boundary": "U", "requirements": ["UX-078"]},
+    {"id": "python::test_specifications.SpecificationEvidence.test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields", "boundary": "U", "requirements": ["UX-031"]},
+    {"id": "python::test_specifications.SpecificationEvidence.test_storage_budget_evidence_requires_complete_typed_cases_and_exact_results", "boundary": "U", "requirements": ["UX-088"]},
+    {"id": "python::test_specifications.SpecificationEvidence.test_unknown_fixtures_and_changed_or_missing_outcomes_fail_admission", "boundary": "U", "requirements": ["UX-058"]},
+    {"id": "python::test_specifications.SpecificationEvidence.test_publication_policy_and_accounting_fields_cannot_be_dropped_or_relabelled", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_release_archive.ReleaseArchiveAdmission.test_license_is_preserved_without_changing_executable_identity", "boundary": "H", "requirements": ["UX-085"]},
     {"id": "python::test_release_archive.ReleaseArchiveAdmission.test_license_cannot_replace_the_executable_or_admit_unsafe_members", "boundary": "H", "requirements": ["UX-085"]},
     {"id": "python::test_release_archive.ReleaseArchiveAdmission.test_duplicate_license_members_are_rejected", "boundary": "H", "requirements": ["UX-085"]},

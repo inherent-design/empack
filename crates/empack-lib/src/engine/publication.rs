@@ -25,12 +25,16 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const JOURNAL_SCHEMA: u32 = 5;
+const JOURNAL_SCHEMA: u32 = 6;
+const LEGACY_JOURNAL_SCHEMA: u32 = 5;
 mod journal_identity;
 use journal_identity::JournalBinding;
 mod creation;
+mod payload_cleanup;
 mod recovery;
 mod retention;
+mod storage_budget;
+pub use payload_cleanup::{PreparedPayloadRetirement, RetiredPublicationPayloads};
 mod root_state;
 pub use creation::{PreparedCreationRecovery, PreparedRootCreation};
 pub use recovery::{PreparedRecovery, RecoveryAction, RecoveryKind, RecoveryStatus};
@@ -43,6 +47,7 @@ pub(crate) struct Publisher {
     host: Dir,
     // Diagnostic coordinates only; all publication continues through `host`.
     location: std::path::PathBuf,
+    storage: Option<super::retained_cleanup::budget::WorkerHold>,
 }
 
 /// Read-only coordinates for recovery presentation, never publication authority.
@@ -76,6 +81,8 @@ pub(super) struct InstanceRunLease {
     _publication: File,
     state: Dir,
     marker: Option<Vec<u8>>,
+    host_state: std::path::PathBuf,
+    host_binding: ObjectIdentity,
 }
 mod instance_runtime;
 pub(super) use instance_runtime::PendingRuntime;
@@ -148,6 +155,21 @@ pub enum PublicationDisposition {
     Restored,
 }
 
+/// This invocation's staging-retirement observation, separate from the durable
+/// publication result. Pending retirement must never invite replay of the write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub enum PayloadRetirement {
+    Retired,
+    Pending {
+        diagnostic: String,
+        /// Successful unlinks observed in this invocation; not a power-loss guarantee.
+        removed_files: u64,
+        /// Logical lengths, not exclusive physical space recovered.
+        removed_bytes: u64,
+    },
+}
+
 /// Durable state reached by a publication attempt. Errors after intent persistence require recovery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,6 +181,21 @@ pub struct PublicationReceipt {
     pub directory_synced: bool,
     /// Native POSIX executable bits were observable and checked on this platform.
     pub executable_bits_verified: bool,
+    /// None on older receipts and directory creation, which has no recovery-copy set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_retirement: Option<PayloadRetirement>,
+    /// Publication succeeded, but its accounting acknowledgement requires inspection.
+    /// This must never be presented as permission to replay publication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_accounting_pending: Option<String>,
+}
+impl PublicationReceipt {
+    pub fn retirement_warning(&self) -> Option<&str> {
+        match &self.payload_retirement {
+            Some(PayloadRetirement::Pending { diagnostic, .. }) => Some(diagnostic),
+            _ => None,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicationPoint {
@@ -172,6 +209,8 @@ pub enum PublicationPoint {
     ProgressDurable,
     Verified,
     Committed,
+    RecoveryImageVerified,
+    RecoveryImageRetired,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -229,6 +268,10 @@ struct Journal {
     expected: BTreeMap<String, Fingerprint>,
     restoring: bool,
     retained_files: BTreeSet<String>,
+    /// Original image provenance survives shrinking/reindexing a restoration plan.
+    /// Absent only on supported schema-5 input; absence is not deletion authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retained_images: Option<BTreeMap<String, Fingerprint>>,
     committed: bool,
 }
 
@@ -243,6 +286,14 @@ struct JournalCapture {
 impl Publisher {
     /// Acquire only during authorized execution, never during a preview.
     pub(super) fn lease_instance(&self, root: &ProjectReadRoot) -> Result<InstanceRunLease> {
+        if let Some(owner) = self.admit_storage(
+            super::retained_cleanup::budget::Purpose::RuntimeEvidence,
+            storage_budget::metadata_charge(),
+            2, // Project slot plus an association staging file outside that slot.
+            &Cancellation::default(),
+        )? {
+            return owner.metadata(|publisher| publisher.lease_instance(root));
+        }
         let state = self.project_state(root)?;
         let run = lock_file(&state, "instance-run.lock")?;
         run.try_lock().context("Instance is already running")?;
@@ -261,6 +312,8 @@ impl Publisher {
             marker: None,
             _run: run,
             _publication: publication,
+            host_state: self.location.clone(),
+            host_binding: native::directory_identity(&self.host)?,
         })
     }
 
@@ -273,6 +326,7 @@ impl Publisher {
         Ok(Self {
             host: open_private_directory(host_state, create)?,
             location: std::path::absolute(host_state).unwrap_or_else(|_| host_state.into()),
+            storage: None,
         })
     }
 
@@ -346,6 +400,25 @@ impl Publisher {
         cancel: &Cancellation,
         hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
     ) -> Result<PublicationReceipt> {
+        // Unsupported durable evidence must refuse before even accounting metadata
+        // is created. Revalidate again inside the admitted native write below.
+        JournalBinding::capture(root.binding)?;
+        for change in verified.plan().changes() {
+            let path = ProjectLayout::path(change.target())?;
+            if let Some(Observation::File(file)) = verified.base().entries().get(&path) {
+                JournalBinding::capture(file.object)?;
+            }
+        }
+        if let Some(owner) = self.admit_storage(
+            super::retained_cleanup::budget::Purpose::Publication,
+            storage_budget::publication_charge(verified.plan())?,
+            2, // Project slot plus a transient root-association staging namespace.
+            cancel,
+        )? {
+            return owner.publication(|publisher| {
+                publisher.publish_with_hook(root, verified, cancel, hook)
+            });
+        }
         let (plan, mut stage, base) = verified.into_parts();
         // Admit durable evidence before creating coordination or retention state.
         let root_binding = JournalBinding::capture(root.binding)?;
@@ -478,6 +551,7 @@ impl Publisher {
             schema: JOURNAL_SCHEMA,
             root: root_binding,
             operation,
+            retained_images: Some(retention::forward_images(&changes)),
             changes,
             groups: base
                 .groups()
@@ -537,6 +611,17 @@ impl Publisher {
         root: &ProjectReadRoot,
         expected: Option<&PreparedRecovery>,
     ) -> Result<PublicationReceipt> {
+        if self.storage.is_none() {
+            self.recovery_storage_charge(root)?;
+        }
+        if let Some(owner) = self.admit_storage_measuring(
+            super::retained_cleanup::budget::Purpose::Publication,
+            0,
+            &Cancellation::default(),
+            || self.recovery_storage_charge(root),
+        )? {
+            return owner.publication(|publisher| publisher.recover_checked(root, expected));
+        }
         let state = self.project_state(root)?;
         let _lock = lock(&state)?;
         let mut journal = load_journal(&state)?.context("No publication journal exists")?;
@@ -545,7 +630,13 @@ impl Publisher {
             expected.check(root, &journal)?;
         }
         if journal.committed {
-            return Ok(receipt(&journal));
+            let mut receipt = receipt(&journal);
+            receipt.payload_retirement = Some(retention::settle_payloads(
+                &state,
+                &journal,
+                &mut |_| Ok(()),
+            ));
+            return Ok(receipt);
         }
         let retained = state.open_dir_nofollow(&journal.operation)?;
         native::reject_reparse(&retained.try_clone()?.into_std_file())?;
@@ -576,6 +667,17 @@ impl Publisher {
         expected: Option<&PreparedRecovery>,
         hook: &mut dyn FnMut(PublicationPoint) -> Result<()>,
     ) -> Result<PublicationReceipt> {
+        if self.storage.is_none() {
+            self.recovery_storage_charge(root)?;
+        }
+        if let Some(owner) = self.admit_storage_measuring(
+            super::retained_cleanup::budget::Purpose::Publication,
+            0,
+            &Cancellation::default(),
+            || self.recovery_storage_charge(root),
+        )? {
+            return owner.publication(|publisher| publisher.restore_checked(root, expected, hook));
+        }
         let state = self.project_state(root)?;
         let _lock = lock(&state)?;
         let mut journal = load_journal(&state)?.context("No publication journal exists")?;
@@ -588,7 +690,9 @@ impl Publisher {
                 journal.restoring,
                 "A committed publication requires a newly planned rollback"
             );
-            return Ok(receipt(&journal));
+            let mut receipt = receipt(&journal);
+            receipt.payload_retirement = Some(retention::settle_payloads(&state, &journal, hook));
+            return Ok(receipt);
         }
         let retained = state.open_dir_nofollow(&journal.operation)?;
         native::reject_reparse(&retained.try_clone()?.into_std_file())?;
@@ -598,6 +702,12 @@ impl Publisher {
             discard_recovery_siblings(root, &journal)?;
             let mut inverse = Vec::new();
             let mut expected = journal.expected.clone();
+            // Approved restoration may reduce the plan to only the entered changes.
+            // Preserve the original indices before rewriting it, including schema 5.
+            let mut retained_images = journal
+                .retained_images
+                .clone()
+                .unwrap_or_else(|| retention::forward_images(&journal.changes));
             for (index, change) in journal.changes.iter().enumerate() {
                 match &change.before {
                     Some(before) => {
@@ -627,17 +737,17 @@ impl Publisher {
                     // An earlier preparation may have stopped before changing journal direction.
                     discard_sibling(&retained, &name)?;
                     let mut candidate = new_retained_file(&retained, &name)?;
-                    let (digest, bytes) = copy_bounded(
+                    copy_verified_image(
                         &mut source,
                         &mut candidate,
-                        before.bytes,
+                        before,
+                        "Before-image is corrupt",
                         &Cancellation::default(),
                     )?;
-                    ensure!(
-                        digest == before.sha256 && bytes == before.bytes,
-                        "Before-image is corrupt"
-                    );
+                    // The copy is reverified after approval, even when preparation
+                    // already read the image. It cannot turn a stale preview into authority.
                     candidate.sync_all()?;
+                    retained_images.insert(name.clone(), before.clone());
                     journal.retained_files.insert(name);
                 }
                 inverse.push(Change {
@@ -660,6 +770,8 @@ impl Publisher {
             journal.changes = inverse;
             journal.expected = expected;
             journal.restoring = true;
+            journal.schema = JOURNAL_SCHEMA;
+            journal.retained_images = Some(retained_images);
             validate_journal(&journal, root)?;
             write_journal(&state, &journal)?;
             hook(PublicationPoint::IntentDurable)?;
@@ -729,16 +841,13 @@ impl Publisher {
                         discard_sibling(&parent, temporary)?;
                         let mut candidate = new_retained_file(&parent, temporary)?;
                         let result: Result<()> = (|| {
-                            let (digest, bytes) = copy_bounded(
+                            copy_verified_image(
                                 &mut source,
                                 &mut candidate,
-                                after.bytes,
+                                after,
+                                "Retained candidate is corrupt",
                                 &Cancellation::default(),
                             )?;
-                            ensure!(
-                                digest == after.sha256 && bytes == after.bytes,
-                                "Retained candidate is corrupt"
-                            );
                             set_permissions(&candidate, after, change.unix_mode)?;
                             hook(PublicationPoint::SiblingWritten)?;
                             candidate.sync_all()?;
@@ -772,7 +881,9 @@ impl Publisher {
         journal.committed = true;
         write_journal(state, journal)?;
         hook(PublicationPoint::Committed)?;
-        Ok(receipt(journal))
+        let mut receipt = receipt(journal);
+        receipt.payload_retirement = Some(retention::settle_payloads(state, journal, hook));
+        Ok(receipt)
     }
 
     fn project_state(&self, root: &ProjectReadRoot) -> Result<Dir> {
@@ -855,6 +966,21 @@ fn discard_recovery_siblings(root: &ProjectReadRoot, journal: &Journal) -> Resul
     Ok(())
 }
 
+fn copy_verified_image(
+    source: &mut dyn std::io::Read,
+    output: &mut dyn Write,
+    expected: &Fingerprint,
+    corrupt: &'static str,
+    cancel: &Cancellation,
+) -> Result<()> {
+    let (digest, bytes) = copy_bounded(source, output, expected.bytes, cancel)?;
+    ensure!(
+        digest == expected.sha256 && bytes == expected.bytes,
+        "{corrupt}"
+    );
+    Ok(())
+}
+
 fn preflight_recovery(
     root: &ProjectReadRoot,
     retained: &Dir,
@@ -873,16 +999,13 @@ fn preflight_recovery(
         check_pending(root, &path, change)?;
         if verify_candidates && let Some(after) = &change.after {
             let mut candidate = native::open_file(retained, &candidate_name(journal, index))?;
-            let (hash, bytes) = copy_bounded(
+            copy_verified_image(
                 &mut candidate,
                 &mut std::io::sink(),
-                after.bytes,
+                after,
+                "Retained candidate is corrupt",
                 &Cancellation::default(),
             )?;
-            ensure!(
-                hash == after.sha256 && bytes == after.bytes,
-                "Retained candidate is corrupt"
-            );
         }
     }
     let omitted = journal
@@ -981,22 +1104,41 @@ fn write_journal(directory: &Dir, journal: &Journal) -> Result<()> {
     write_record(directory, "journal.json", journal)
 }
 fn write_record(directory: &Dir, name: &str, record: &impl Serialize) -> Result<()> {
+    write_record_from(directory, directory, name, record)
+}
+fn write_record_from(
+    staging: &Dir,
+    directory: &Dir,
+    name: &str,
+    record: &impl Serialize,
+) -> Result<()> {
     let bytes = serde_json::to_vec(record)?;
     ensure!(
         bytes.len() as u64 <= JOURNAL_LIMIT,
         "Publication journal exceeds byte limit"
     );
-    let (temporary, mut file) = create_temporary(directory)?;
+    let (temporary, mut file) = create_temporary(staging)?;
     let result: Result<()> = (|| {
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "allocated");
         file.write_all(&bytes)?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "written");
         file.sync_all()?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "synced");
         drop(file);
-        directory.rename(&temporary, directory, name)?;
+        staging.rename(&temporary, directory, name)?;
+        #[cfg(test)]
+        root_state::initialization_checkpoint(name, "published");
         sync_directory(directory)?;
+        if !std::ptr::eq(staging, directory) {
+            sync_directory(staging)?;
+        }
         Ok(())
     })();
     if result.is_err() {
-        let _ = directory.remove_file(&temporary);
+        let _ = staging.remove_file(&temporary);
     }
     result
 }
@@ -1021,7 +1163,7 @@ fn load_journal(directory: &Dir) -> Result<Option<Journal>> {
     )?;
     let journal: Journal = serde_json::from_slice(&bytes).context("Corrupt publication journal")?;
     ensure!(
-        journal.schema == JOURNAL_SCHEMA,
+        matches!(journal.schema, JOURNAL_SCHEMA | LEGACY_JOURNAL_SCHEMA),
         "Unsupported publication journal schema"
     );
     Ok(Some(journal))
@@ -1031,6 +1173,25 @@ fn validate_journal(journal: &Journal, root: &ProjectReadRoot) -> Result<()> {
         journal.root.matches(root.binding),
         "Journal root or schema mismatch"
     );
+    ensure!(
+        (journal.schema == JOURNAL_SCHEMA && journal.retained_images.is_some())
+            || (journal.schema == LEGACY_JOURNAL_SCHEMA && journal.retained_images.is_none()),
+        "Unsupported or mixed publication image provenance"
+    );
+    if let Some(images) = &journal.retained_images {
+        ensure!(
+            images
+                .keys()
+                .all(|name| journal.retained_files.contains(name)),
+            "Image provenance escapes the declared retained set"
+        );
+        if !journal.restoring {
+            ensure!(
+                *images == retention::forward_images(&journal.changes),
+                "Forward image provenance does not match the change set"
+            );
+        }
+    }
     PortableRelPath::parse(&journal.operation, PathSyntax::ArtifactName)?;
     ensure!(
         journal.operation.starts_with("op-"),
@@ -1084,6 +1245,12 @@ fn validate_journal(journal: &Journal, root: &ProjectReadRoot) -> Result<()> {
                     .retained_files
                     .contains(&candidate_name(journal, index)),
                 "Journal candidate lacks a retention record"
+            );
+        }
+        if let (Some(images), Some(after)) = (&journal.retained_images, &change.after) {
+            ensure!(
+                images.get(&candidate_name(journal, index)) == Some(after),
+                "Journal candidate image provenance mismatch"
             );
         }
     }
@@ -1310,6 +1477,8 @@ fn receipt(journal: &Journal) -> PublicationReceipt {
         changed_files: journal.changes.len(),
         directory_synced: cfg!(unix),
         executable_bits_verified: cfg!(unix),
+        payload_retirement: None,
+        storage_accounting_pending: None,
     }
 }
 

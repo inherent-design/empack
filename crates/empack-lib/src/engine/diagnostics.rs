@@ -17,6 +17,10 @@ pub enum DiagnosticCode {
     AuthoringChanged,
     /// An explicit update group must include retained dependency context.
     DependencyResolutionRequired,
+    /// A retained selection has a known required edge to selected content.
+    DependencyRequired,
+    /// Missing retained edge evidence prevents deletion without an explicit acknowledgement.
+    DependencyEvidenceIncomplete,
     DigestMismatch,
     SizeMismatch,
     InvalidDigest,
@@ -50,6 +54,18 @@ pub enum RecoveryClassification {
     InspectRecovery,
     Required,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RuntimeFailurePhase {
+    Driver,
+    Retirement,
+}
+/// Safe typed runtime classifications, without arbitrary panic or transport text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeFailure {
+    pub phase: RuntimeFailurePhase,
+    pub code: String,
+}
 /// Values are optional when the failing boundary cannot establish them. This envelope
 /// never copies an arbitrary error message or download locator into serializable evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +75,11 @@ pub struct Diagnostic {
     pub object: Option<String>,
     pub expected: Option<String>,
     pub observed: Option<String>,
+    /// Exact logical keys from the typed refusal, never provider titles or locators.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_selections: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runtime_failures: Vec<RuntimeFailure>,
     pub recovery: RecoveryClassification,
 }
 // Display is supplemental human context. Codes and serialized fields remain
@@ -74,6 +95,12 @@ impl std::fmt::Display for Diagnostic {
             StaleSnapshot => "Inputs changed after this operation was prepared",
             AuthoringChanged => "Author files changed since the lock was created",
             DependencyResolutionRequired => "Related dependencies need to be resolved together",
+            DependencyRequired => {
+                "Retained dependencies require selected content; keep the content or explicitly select its dependents"
+            }
+            DependencyEvidenceIncomplete => {
+                "Retained dependency evidence is incomplete; resolve it, accept the unknown dependency risk with --acknowledge-unknown, or use --forget while keeping installed content. Known required dependencies still block content removal"
+            }
             DigestMismatch => "A file checksum does not match",
             SizeMismatch => "A file size does not match",
             InvalidDigest => "A checksum is invalid",
@@ -105,6 +132,26 @@ impl std::fmt::Display for Diagnostic {
                 write!(f, "; {label}: {}", crate::terminal::display_line(value))?;
             }
         }
+        if !self.related_selections.is_empty() {
+            write!(f, "; Affected retained selections: ")?;
+            for (index, key) in self.related_selections.iter().enumerate() {
+                if index != 0 {
+                    write!(f, ", ")?;
+                }
+                write!(f, "{}", crate::terminal::display_line(key))?;
+            }
+        }
+        for failure in &self.runtime_failures {
+            write!(
+                f,
+                "; {} failure: {}",
+                match failure.phase {
+                    RuntimeFailurePhase::Driver => "Driver",
+                    RuntimeFailurePhase::Retirement => "Worker retirement",
+                },
+                crate::terminal::display_line(&failure.code)
+            )?;
+        }
         match self.recovery {
             RecoveryClassification::Required => {
                 write!(f, ". Recovery is required before retrying.")
@@ -131,8 +178,44 @@ impl Diagnostic {
             object: None,
             expected: None,
             observed: None,
+            related_selections: Vec::new(),
+            runtime_failures: Vec::new(),
             recovery: RecoveryClassification::Unclassified,
         }
+    }
+    pub(crate) fn retain_runtime_failures<T>(
+        &mut self,
+        details: &super::runtime::TerminalDetails<T>,
+    ) {
+        use super::runtime::{OperationOutcome, RuntimeError};
+        let code = |error: &RuntimeError| match error {
+            RuntimeError::Admission(_) => "resource-admission",
+            RuntimeError::NoRuntime => "no-runtime",
+            RuntimeError::RegistryFull => "registry-full",
+            RuntimeError::Closed => "closed",
+            RuntimeError::Cancelled => "cancelled",
+            RuntimeError::StaleResult => "stale-result",
+            RuntimeError::Panicked => "panicked",
+            RuntimeError::InvalidReservation => "invalid-reservation",
+            RuntimeError::IdentifierExhausted => "identifier-exhausted",
+        };
+        self.runtime_failures.clear();
+        if let OperationOutcome::Failed(error) = &**details.driver() {
+            self.runtime_failures.push(RuntimeFailure {
+                phase: RuntimeFailurePhase::Driver,
+                code: code(error).into(),
+            });
+        }
+        self.runtime_failures
+            .extend(
+                details
+                    .retirement_failures()
+                    .iter()
+                    .map(|error| RuntimeFailure {
+                        phase: RuntimeFailurePhase::Retirement,
+                        code: code(error).into(),
+                    }),
+            );
     }
     /// Inspect typed causes only; message wording is never a classification input.
     pub fn from_error(error: &anyhow::Error, phase: DiagnosticPhase) -> Self {
@@ -145,6 +228,18 @@ impl Diagnostic {
         }
         if error.is::<super::providers::UnresolvedDependencies>() {
             return Self::new(DependencyResolutionRequired, phase);
+        }
+        if let Some(refusal) = error.downcast_ref::<empack_core::removal::RemovalError>() {
+            use empack_core::removal::RemovalError;
+            let (code, keys) = match refusal {
+                RemovalError::RequiredBy(keys) => (DependencyRequired, keys),
+                RemovalError::IncompleteEvidence(keys) => (DependencyEvidenceIncomplete, keys),
+                _ => return Self::new(OperationFailed, phase),
+            };
+            let mut diagnostic = Self::new(code, phase);
+            diagnostic.related_selections =
+                keys.iter().map(|key| key.as_str().to_owned()).collect();
+            return diagnostic;
         }
         if matches!(
             error.downcast_ref::<empack_core::addition::AdditionError>(),
@@ -190,6 +285,18 @@ impl Diagnostic {
                 diagnostic.expected = Some(resource.quantity(capacity));
                 diagnostic.observed = Some(resource.quantity(requested));
             }
+            return diagnostic;
+        }
+        if !error.is::<crate::application::process_runtime::Interrupted>()
+            && let (Some(request), Some(cause)) = (
+                error.downcast_ref::<super::providers::CatalogRequest>(),
+                error.downcast_ref::<super::providers::CatalogError>(),
+            )
+        {
+            let mut diagnostic = Self::new(AcquisitionFailed, DiagnosticPhase::Acquisition);
+            diagnostic.object = Some(request.identity());
+            diagnostic.expected = Some(request.record().to_owned());
+            diagnostic.observed = Some(cause.code().to_owned());
             return diagnostic;
         }
         let code = if error.is::<crate::application::process_runtime::Interrupted>() {
@@ -268,6 +375,71 @@ impl super::api::ExecutionOutcome {
 mod tests {
     use super::*;
     use crate::engine::api::ExecutionOutcome;
+    #[test]
+    fn removal_refusals_preserve_typed_keys_and_uncertainty_in_text_and_json() {
+        use empack_core::{model::DependencyKey, removal::RemovalError};
+        let keys = vec![
+            DependencyKey::parse("local").unwrap(),
+            DependencyKey::parse("renderer").unwrap(),
+        ];
+        for (error, code, acknowledgement) in [
+            (
+                RemovalError::RequiredBy(keys.clone()),
+                DiagnosticCode::DependencyRequired,
+                false,
+            ),
+            (
+                RemovalError::IncompleteEvidence(keys),
+                DiagnosticCode::DependencyEvidenceIncomplete,
+                true,
+            ),
+        ] {
+            let error = anyhow::Error::new(error).context("prepare selected removal");
+            let diagnostic = ExecutionOutcome::FailedBeforePublication(error)
+                .diagnostic()
+                .unwrap();
+            assert_eq!(diagnostic.code, code);
+            assert_eq!(diagnostic.recovery, RecoveryClassification::NotPublished);
+            assert_eq!(diagnostic.related_selections, ["local", "renderer"]);
+            let value = serde_json::to_value(&diagnostic).unwrap();
+            assert_eq!(
+                value["related_selections"],
+                serde_json::json!(["local", "renderer"])
+            );
+            assert_eq!(
+                serde_json::from_value::<Diagnostic>(value).unwrap(),
+                diagnostic
+            );
+            let text = diagnostic.to_string();
+            assert!(
+                text.contains("Affected retained selections: local, renderer"),
+                "{text}"
+            );
+            assert_eq!(text.contains("--acknowledge-unknown"), acknowledgement);
+            assert_eq!(text.contains("--forget"), acknowledgement);
+        }
+        let misleading = anyhow::anyhow!("Retained dependency evidence is incomplete: renderer");
+        let diagnostic = Diagnostic::from_error(&misleading, DiagnosticPhase::Preparation);
+        assert_eq!(diagnostic.code, DiagnosticCode::OperationFailed);
+        assert!(diagnostic.related_selections.is_empty());
+        let value = serde_json::to_value(&diagnostic).unwrap();
+        assert!(value.get("related_selections").is_none());
+        assert!(value.get("runtime_failures").is_none());
+        assert_eq!(
+            serde_json::from_value::<Diagnostic>(value).unwrap(),
+            diagnostic
+        );
+        // Diagnostic DTOs can also be supplied by another caller. Their string
+        // fields do not inherit the native producer's fixed-code vocabulary.
+        let mut supplied = diagnostic;
+        supplied.runtime_failures.push(RuntimeFailure {
+            phase: RuntimeFailurePhase::Retirement,
+            code: "untrusted\n\u{1b}[31m".into(),
+        });
+        let text = supplied.to_string();
+        assert!(!text.contains('\n') && !text.contains('\u{1b}'), "{text:?}");
+    }
+
     #[test]
     fn runtime_retirement_has_a_distinct_machine_readable_recovery_route() {
         let cause = anyhow::Error::new(crate::application::process_runtime::Interrupted)

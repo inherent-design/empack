@@ -1,0 +1,422 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "restore-only-declaration",
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [
+        42
+      ],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "already-direct-root",
+      "expected": [
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": false,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "missing-retained-selection",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-B",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "different-complete-lock",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": false,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "stale-preparation",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": false,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "missing-grant",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "installed",
+        "lock"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "permission-or-installed-write",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "bindings",
+        "other"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "other-native-write",
+      "expected": [
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [
+        500,
+        999
+      ],
+      "key": 65001,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "no-four-key-universe",
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "no-native-change-needed",
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [
+        88
+      ],
+      "unknown": [],
+      "ack": false,
+      "id": "known-parent-blocks",
+      "expected": [
+        true,
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [
+        88
+      ],
+      "unknown": [
+        88,
+        99
+      ],
+      "ack": true,
+      "id": "ack-never-waives-known-parent",
+      "expected": [
+        true,
+        true,
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [
+        99
+      ],
+      "ack": false,
+      "id": "potentially-relevant-unknown",
+      "expected": [
+        true,
+        true,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "roots": [],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [
+        99
+      ],
+      "ack": true,
+      "id": "explicit-unknown-acknowledgement",
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [
+        700
+      ],
+      "key": 900,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-A",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [],
+      "unknown": [],
+      "ack": false,
+      "id": "proven-unrelated-does-not-block",
+      "expected": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "roots": [
+        700
+      ],
+      "key": 42,
+      "retained": true,
+      "original": "full-lock-A",
+      "proposed": "full-lock-B",
+      "fresh": true,
+      "grant": true,
+      "changes": [
+        "intent",
+        "lock",
+        "bindings"
+      ],
+      "required": [
+        1000
+      ],
+      "unknown": [],
+      "ack": true,
+      "id": "refused-restore-keeps-other-roots",
+      "expected": [
+        false,
+        false,
+        false,
+        true,
+        false
+      ]
+    }
+  ]
+}

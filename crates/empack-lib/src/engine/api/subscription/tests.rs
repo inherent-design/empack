@@ -385,6 +385,21 @@ async fn subscribed_selection_binds_current_keys_floor_and_exact_signed_release(
     engine.release_completed(stale.id());
     drop(stale);
     assert!(!root.path().join(".empack/instance.json").exists());
+    let subscription_path = root.path().join(".empack/subscription.json");
+    let saved = fs::read(&subscription_path).unwrap();
+    let mut mismatched: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    mismatched["floor"]["sequence"] = 1.into();
+    fs::write(&subscription_path, serde_json::to_vec(&mismatched).unwrap()).unwrap();
+    let before_refusal = fs::read(&subscription_path).unwrap();
+    assert!(
+        select(&signed_b).is_err(),
+        "saved observation is not an incoming offer"
+    );
+    assert_eq!(fs::read(&subscription_path).unwrap(), before_refusal);
+    // Explicit incoming observation is the supported repair, not a reader
+    // silently advancing or clearing the retained floor.
+    apply(&engine, root.path(), observe(&key, 2, b.id())).await;
+    assert_eq!(fs::read(&subscription_path).unwrap(), saved);
     let Preparation::Ready(prepared) = engine
         .prepare(root.path().to_owned(), install(select(&signed_b).unwrap()))
         .await

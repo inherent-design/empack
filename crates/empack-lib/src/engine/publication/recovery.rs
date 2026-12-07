@@ -107,11 +107,21 @@ impl Publisher {
             }))
     }
     /// Validate retained images and visible inputs without creating state or changing the project.
+    #[cfg(test)]
     pub fn prepare_recovery(
         &self,
         root: &ProjectReadRoot,
         action: RecoveryAction,
     ) -> Result<Option<PreparedRecovery>> {
+        self.prepare_recovery_with_cancel(root, action, &Cancellation::default())
+    }
+    pub fn prepare_recovery_with_cancel(
+        &self,
+        root: &ProjectReadRoot,
+        action: RecoveryAction,
+        cancel: &Cancellation,
+    ) -> Result<Option<PreparedRecovery>> {
+        cancel.check()?;
         let Some((state, _lock, journal)) = self.read_recovery(root)? else {
             return Ok(None);
         };
@@ -128,10 +138,48 @@ impl Publisher {
         let mut desired = BTreeMap::new();
         let mut removals = BTreeSet::new();
         let mut scratch = 0u64;
-        for change in &journal.changes {
+        for (index, change) in journal.changes.iter().enumerate() {
+            cancel.check()?;
             let path = PortableRelPath::parse(&change.target, PathSyntax::ProjectContent)?;
             let target = ProjectLayout::classify(&path)?;
             let current = current_file(root, &path, change)?;
+            if action == RecoveryAction::Restore && !journal.restoring {
+                let actual = current
+                    .as_ref()
+                    .map(|file| Fingerprint::from(&content(file)));
+                // A no-op restore does not need the private image. Before approval,
+                // verify only the original bytes that this restoration must copy.
+                if !fingerprints_match(actual.as_ref(), change.before.as_ref())
+                    && let Some(before) = &change.before
+                {
+                    let verification = (|| -> Result<()> {
+                        let mut source = native::open_file(&retained, &format!("before-{index}"))?;
+                        copy_verified_image(
+                            &mut source,
+                            &mut std::io::sink(),
+                            before,
+                            "Before-image is corrupt",
+                            cancel,
+                        )
+                    })();
+                    verification.map_err(|error| {
+                        use crate::engine::diagnostics::*;
+                        let mut diagnostic =
+                            Diagnostic::from_error(&error, DiagnosticPhase::Verification);
+                        diagnostic.object = Some(format!(
+                            "before-image {}/before-{index} for {}",
+                            journal.operation, change.target
+                        ));
+                        diagnostic.expected = Some(format!(
+                            "{} bytes; SHA-256 {}",
+                            before.bytes,
+                            crate::engine::release::hex(&before.sha256)
+                        ));
+                        diagnostic.recovery = RecoveryClassification::Required;
+                        error.context(diagnostic)
+                    })?;
+                }
+            }
             observed.insert(
                 target.clone(),
                 current

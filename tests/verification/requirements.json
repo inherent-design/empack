@@ -2018,7 +2018,8 @@
           ],
           "assertions": [
             "Repeat independent author/scaffold, stable identity, replacement refusal, preview and automation-version assertions using the extracted final executable",
-            "Archive admission binds execution to the final packaged binary digest, version and native target without fallback"
+            "Archive admission binds execution to the final packaged binary digest, version and native target without fallback",
+            "The ordinary executable reports the actual created file-change count, not a final managed-file inventory."
           ],
           "required_targets": [
             "x86_64-unknown-linux-gnu",
@@ -2290,7 +2291,8 @@
           ],
           "assertions": [
             "Both empty initialization and local import preview describe removed managed sources without changing any fixture bytes or attributes",
-            "Approved replacement removes old pack/override content, publishes valid author/lock files, and retains templates, prior artifacts, unrelated worlds, notes and input archives"
+            "Approved replacement removes old pack/override content, publishes valid author/lock files, and retains templates, prior artifacts, unrelated worlds, notes and input archives",
+            "Forced initialization reports actual writes/removals as file changes; preview, unknown files, native attributes, author notes, and player-world sentinels remain protected."
           ]
         },
         {
@@ -2758,6 +2760,28 @@
             "A real HTTPS dependency download through the ordinary executable matches the pinned corpus SHA-512 and length, and repeated synchronization preserves the resulting author inventory and prior artifact",
             "The selected dependency remains a direct URL with an accepted byte observation, not a manufactured provider pin or upgraded declared source assertion",
             "A read-only preview does not publish content; this live route remains required independently of controlled HTTP fixtures"
+          ]
+        },
+        {
+          "id": "UX-014.catalog-request-diagnostics",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::providers::tests::catalog_failure_retains_exact_identity_record_and_safe_structured_facts",
+            "empack-lib::engine::providers::tests::catalog_selector_and_ownerless_failures_do_not_invent_project_identity",
+            "empack-lib::engine::providers::tests::transport_classifies_failures_and_never_follows_a_redirect_with_credentials"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Controlled HTTP failures preserve the original typed cause and exact requested project/selection, distinguish project from selection metadata and unknown-owner requests, release resource reservations, and exclude response bodies, credentials and transport locators from text and structured diagnostic facts",
+            "Repeated request failures preserve their own identity; no claim about persistent cache validity or real-provider availability follows from the controlled catalog fixture"
           ]
         }
       ],
@@ -5282,7 +5306,9 @@
             "empack-lib::engine::removal::tests::required_cycles_need_explicit_group_selection_and_never_collect_other_nodes",
             "empack-lib::engine::removal::tests::stale_resolution_cannot_authorize_removal",
             "empack-lib::engine::removal::selection::tests::exact_keys_ignore_titles_and_unknown_keys_fail_the_batch",
-            "empack-lib::engine::removal::selection::tests::provider_identity_is_explicit_and_display_titles_never_select_keys"
+            "empack-lib::engine::removal::selection::tests::provider_identity_is_explicit_and_display_titles_never_select_keys",
+            "empack-core::removal::diagnostic_tests::refusal_names_evidence_and_distinguishes_safe_choices",
+            "empack-lib::engine::diagnostics::tests::removal_refusals_preserve_typed_keys_and_uncertainty_in_text_and_json"
           ],
           "required_platforms": [
             "linux",
@@ -5296,7 +5322,9 @@
           "assertions": [
             "Native requests use exact case-sensitive keys or explicitly typed provider identities; display titles and raw provider strings are never inferred as targets, and missing keys refuse the whole group",
             "Known dependents and cycles require explicit selection; incomplete retained evidence needs acknowledgement; forgetting retains exact files, edges and uncertainty",
-            "Stale resolution cannot authorize removal and native publication remains separate from a pure proposal"
+            "Stale resolution cannot authorize removal and native publication remains separate from a pure proposal",
+            "Typed removal refusals retain exact logical keys in human and JSON diagnostics, distinguish known required edges from incomplete evidence, and offer unknown acknowledgement only for the latter; message text cannot manufacture this classification",
+            "Legacy diagnostics without runtime_failures decode and omit the empty field; supplied control characters in a runtime failure code cannot inject terminal lines or escape sequences."
           ]
         },
         {
@@ -5355,7 +5383,8 @@
             "empack-lib::engine::api::removal_tests::selected_portable_alias_is_not_mistaken_for_absent_content",
             "empack-lib::engine::api::removal_tests::logical_selection_previews_exact_identity_and_unknown_batch_changes_nothing",
             "empack-lib::engine::api::removal_tests::unrelated_content_does_not_block_removal_or_become_a_read_precondition",
-            "empack-lib::engine::api::removal_tests::unselected_locked_bytes_are_not_removal_inputs"
+            "empack-lib::engine::api::removal_tests::unselected_locked_bytes_are_not_removal_inputs",
+            "empack-lib::engine::api::addition_tests::forgotten_exact_selection_can_restore_its_author_root_without_update_permission"
           ],
           "required_platforms": [
             "linux",
@@ -5369,7 +5398,8 @@
           "assertions": [
             "Exact grant and engine ownership are required; previews and admission failures do not mutate and all reservations retire",
             "Remove and forget have distinct typed receipts and later artifact inventories; unselected bytes are not deletion inputs",
-            "Canonical selection, occupied aliases and foreign metadata retain the intended authority boundary"
+            "Canonical selection, occupied aliases and foreign metadata retain the intended authority boundary",
+            "Forget then add restores an absent direct declaration only when the entire retained lock and native installed footprint are unchanged; changed permissions, absent payloads, changed retained descriptors and already-direct roots cannot use that admission; exact preview/grant/receipt and resource release remain required"
           ]
         },
         {
@@ -5377,7 +5407,8 @@
           "boundary": "X",
           "test_ids": [
             "empack-tests::journey_selection::journey_cli_forget_and_remove_preserve_retained_content_and_enforce_dependency_evidence",
-            "empack-tests::journey_authoring::journey_literal_authoring_rebuilds_current_configuration_and_removes_only_the_dependency"
+            "empack-tests::journey_authoring::journey_literal_authoring_rebuilds_current_configuration_and_removes_only_the_dependency",
+            "empack-tests::journey_selection::journey_cli_forget_then_restore_exact_local_declaration_preserves_installed_content"
           ],
           "required_platforms": [
             "linux",
@@ -5391,7 +5422,9 @@
           "assertions": [
             "The actual CLI requires exact dependency keys, refuses provider/title/case guesses and retired --deps, and preserves all files on invalid grouped or contradictory requests",
             "Forgetting retains exact selections and bytes across two syncs; acknowledgement cannot override known dependents; physical removal requires deliberate selection",
-            "Source files, custom bindings, worlds, unowned directories and prior artifacts survive preview/refusal and unrelated removal; actual selected deletion agrees with the receipt"
+            "Source files, custom bindings, worlds, unowned directories and prior artifacts survive preview/refusal and unrelated removal; actual selected deletion agrees with the receipt",
+            "Dry-run and ordinary refusals name affected retained selections; incomplete evidence explains acknowledgement risk and the content-preserving forget alternative, while the known-edge guard still refuses acknowledgement",
+            "An actual local source add/forget/preview/restore workflow reports declaration restoration, retains all lock dependency/coverage/edge facts and source/world/unrelated bytes, refuses a repeated direct-root add and converges across repeated syncs"
           ]
         },
         {
@@ -5412,6 +5445,24 @@
           "assertions": [
             "Real add, authored alias, synchronization and forced canonical re-add retain one logical owner",
             "Removal by provider-qualified identity previews the alias, deletes only its installed placements, retains other selections and author files, and converges across two syncs"
+          ]
+        },
+        {
+          "id": "UX-031.maintained-contract-fixture-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Formal admission comparison requires all five authored outcome fields and complete exact typed fixture shape; unknown fields, wrong numeric/boolean domains, duplicate roots/cases and unsupported native targets refuse; model checks remain separate from native and ordinary CLI evidence"
           ]
         }
       ],
@@ -5635,6 +5686,71 @@
           "assertions": [
             "Explicit runtime-eligible prereleases remain selectable under stable-only automatic policy, but other runtimes remain excluded and eligible payload validation and catalog count bounds are unchanged"
           ]
+        },
+        {
+          "id": "UX-032.binding-and-required-lookup-facts",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::providers::addition::tests::obsolete_filename_binding_refusal_retains_dependency_selection_and_role",
+            "empack-lib::engine::providers::addition::tests::required_selection_failure_keeps_the_parent_edge_and_attempted_filters",
+            "empack-lib::engine::providers::addition::tests::required_catalog_failure_keeps_metadata_stage_without_response_content"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "An obsolete exact filename binding stays refused with dependency key, exact provider selection, requested selector and available filenames; the original missing-file cause remains",
+            "An unavailable required compatible selection retains its actual parent edge and attempted Minecraft/loader/release filters plus original NoCompatibleSelection cause; no source or grant changes",
+            "Required available-version HTTP failure preserves metadata stage, identities and original NotFound code while excluding response bodies/locators; all runtime reservations retire"
+          ]
+        },
+        {
+          "id": "UX-032.observed-alternatives-and-earlier-preference",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::engine_host::cli::assessment::text::tests::pinned_alternative_summary_counts_exact_selections_not_equal_labels",
+            "empack-lib::application::engine_host::cli::assessment::text::tests::earlier_preferred_artifacts_use_publication_time_not_version_labels"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "The default summary shows observed Minecraft/loader alternatives separately from permitted changes; pins, detailed exact-ID observations and JSON facts remain unchanged",
+            "Equal display labels with different exact identities count as an observed alternative without changing the Held category or granting updates",
+            "Earlier-published permitted artifacts are explained from parsed RFC3339 observations, never version labels or lexical timestamp comparison; missing/invalid dates make no chronology claim"
+          ]
+        },
+        {
+          "id": "UX-032.mixed-source-coverage-presentation",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::dependencies::update_report::tests::mixed_update_source_coverage_is_visible_without_claiming_catalog_completion"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A mixed request displays provider, URL and local source counts from the existing source_kinds map",
+            "No discovery observations means no catalog-completion claim; proposal remains incomplete and the existing JSON shape/data is unchanged"
+          ]
         }
       ],
       "owner_now": [
@@ -5672,6 +5788,25 @@
       "scope": "stable",
       "variant_axes": "",
       "cases": [
+        {
+          "id": "UX-033.global-preview-placement",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::cli::consumer_cli_tests::migration_preview_flag_has_equivalent_global_placements"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Global --dry-run before, within, or after migrate arguments yields the same structured preview mode; actual application rejects structured output without effective preview, including EMPACK_DRY_RUN=false. Maintained mode contracts/fixtures are checked separately (spec/README.md)."
+          ]
+        },
         {
           "id": "UX-033.populated-host-candidate",
           "boundary": "H",
@@ -10692,7 +10827,10 @@
           "assertions": [
             "A verified warm cache is established separately; publication still requests the exact hosted envelope and the shared asset with all source assertions before writing its pointer",
             "Wrong/missing/encoded envelope and corrupt/missing/oversized asset failures retain typed causes and preserve publisher/input/host bytes and the previous pointer",
-            "Denied network approval, invalid sequence and a late local asset edit cannot advance the pointer; the external edit survives and all reservations retire"
+            "Denied network approval, invalid sequence and a late local asset edit cannot advance the pointer; the external edit survives and all reservations retire",
+            "Same decoded document with different authenticated payload bytes at the same sequence refuses before publication, matching the subscriber floor and preserving source/state/pointer",
+            "Outer-envelope formatting remains independently admissible; higher sequence with explicit prior-key authentication and new signing key verifies hosted inputs, publishes locally and is admitted by a subscriber retaining the old floor",
+            "Authenticating old publisher state remains independent of its current-engine compatibility"
           ]
         },
         {
@@ -10888,7 +11026,8 @@
             "Wrong signer, modified signed payload and zero sequence are refused with specific diagnostics; signed channels contain no calendar expiry",
             "Each refusal preserves the entire installed instance and durable subscription bytes/attributes; a subsequent lower valid sequence remains admissible",
             "Authenticated observation persists before content application; a managed-file conflict preserves the completed installation and observation",
-            "Rollback retains the accepted floor and a replay is refused with a sequence diagnostic without changing the instance"
+            "Rollback retains the accepted floor and a replay is refused with a sequence diagnostic without changing the instance",
+            "A correctly signed saved sequence2 paired with a manually mismatched sequence1 floor refuses ordinary update without changing the fixture; explicit observation restores the exact pair and permits the original update workflow."
           ]
         },
         {
@@ -10897,7 +11036,8 @@
           "test_ids": [
             "empack-lib::engine::release::tests::channel_rejects_wrong_subscription_origin_and_bound_overflow",
             "empack-lib::engine::release::tests::channel_floor_prevents_replay_and_equivocation_without_blocking_retries",
-            "empack-lib::engine::release::tests::channel_offers_have_no_calendar_expiry_or_renewal"
+            "empack-lib::engine::release::tests::channel_offers_have_no_calendar_expiry_or_renewal",
+            "empack-lib::engine::instance::subscription::saved_observation_tests::saved_observation_is_exact_while_incoming_offers_can_advance"
           ],
           "required_platforms": [
             "linux",
@@ -10911,7 +11051,8 @@
           "assertions": [
             "Schema2 channels have no calendar expiry or wall-clock input, unchanged signed observations remain usable without renewal, and obsolete expiry fields/schema are refused rather than silently adopted",
             "Correctly signed wrong pack/channel and cross-origin release pointers are refused; selected release acquisition remains bounded",
-            "Lower sequences and changed payload at the accepted sequence are refused while identical observation retries remain admissible"
+            "Lower sequences and changed payload at the accepted sequence are refused while identical observation retries remain admissible",
+            "Saved observations require exact authenticated binding, sequence, and payload agreement with the retained floor; incoming offers may advance an older floor. Missing or mismatched saved floors refuse before selection, while explicit reobservation can restore a valid pair. The maintained Bend/Lean contract and twelve authored fixtures are checked separately from Rust and host effects (spec/README.md)."
           ]
         },
         {
@@ -14421,8 +14562,9 @@
         "CLI"
       ],
       "required_assertions": "Exact selected operation; expected-old conflict; before/after/neither; no read-only creation; real crash/restart and no false healthy mixed tree.",
-      "required_work": "Crash matrix at durable boundaries plus one spawned CLI recovery story, test-only fault driver separate binary.",
+      "required_work": "The selected crash/finish/restore, read-only/approval/stale-root refusal, phase-bound automatic staging retirement, explicit project inspect/clean recovery, durable byte/count/purpose admission, bounded repeated-operation usage, and owned crash/restart/retirement obligations are decomposed into the cases below. Complete decomposition is not execution evidence; every required native/platform/product variant still needs its admitted passing receipt.",
       "evidence_tiers": [
+        "U",
         "H",
         "N",
         "X"
@@ -14461,7 +14603,8 @@
           "test_ids": [
             "empack-lib::engine::publication::tests::root_state::native_root_associations_recover_original_state_without_moving_locks",
             "empack-lib::engine::publication::tests::root_state::native_root_associations_preserve_runtime_evidence_and_refuse_unassociated_state",
-            "empack-lib::engine::publication::tests::root_state::native_root_associations_reject_corrupt_foreign_and_duplicate_claims_without_effects"
+            "empack-lib::engine::publication::tests::root_state::native_root_associations_reject_corrupt_foreign_and_duplicate_claims_without_effects",
+            "empack-lib::engine::publication::tests::root_state::unrelated_history_does_not_exhaust_exact_native_root_lookup"
           ],
           "required_platforms": [
             "linux",
@@ -14476,7 +14619,8 @@
             "A controlled prior-device host-state fixture remains discoverable through its persistent root association",
             "Recovery and runtime evidence retain their original physical coordination files; no replacement state directory is created",
             "Unassociated legacy candidates fail explicitly instead of disappearing; acknowledgment requires the selected retained runtime evidence",
-            "Malformed, oversized, relocated, foreign and duplicate associations refuse reads and publication without changing author bytes, metadata or neighboring files"
+            "Malformed, oversized, relocated, foreign and duplicate associations refuse reads and publication without changing author bytes, metadata or neighboring files",
+            "More than4096 unrelated host entries cannot exhaust lookup for a missing or associated exact root; unrelated bytes remain untouched and matching duplicate/unknown safeguards remain required"
           ]
         },
         {
@@ -14702,6 +14846,302 @@
             "Printed inspection and dry-run commands preserve observed files/attributes, wrong operations and unsupported actions refuse, and mutation requires explicit approval",
             "The approved printed command finishes/restores the selected fixture; replay refuses without changing completed contents. Inspection without a valid project does not create recovery state",
             "Fault injection remains in the separate test binary; no production fault-control environment is used"
+          ]
+        },
+        {
+          "id": "UX-078.settled-private-image-retirement",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::committed_publication_retires_images_without_waiting_for_another_operation",
+            "empack-lib::engine::publication::tests::forward_retirement_failure_preserves_committed_result_and_preflights_all_copies",
+            "empack-lib::engine::publication::tests::partial_forward_retirement_retries_cleanup_without_replaying_publication",
+            "empack-lib::engine::publication::tests::forward_retirement_rechecks_physical_identity_even_for_equal_bytes",
+            "empack-lib::engine::publication::tests::forward_retirement_holds_shared_backing_without_modifying_any_alias",
+            "empack-lib::engine::publication::tests::unknown_retained_members_hold_all_images_without_converting_success_to_failure",
+            "empack-lib::engine::publication::tests::restored_subset_retires_original_image_indices_without_losing_receipts",
+            "empack-lib::engine::publication::tests::identity::schema5_recovery_is_read_only_until_approval_and_preserves_image_provenance",
+            "empack-lib::engine::publication::tests::identity::mixed_or_incomplete_image_provenance_refuses_without_effects",
+            "empack-lib::engine::publication::tests::identity::legacy_restoration_completes_but_holds_images_with_lost_original_mapping",
+            "empack-lib::engine::publication::tests::active_recovery_images_cannot_be_retired",
+            "empack-lib::engine::publication::tests::explicit_reclamation_of_settled_legacy_images_preserves_receipt_and_is_idempotent"
+          ],
+          "assertions": [
+            "Known settled before/after/restore staging retires without waiting for another publication; current target and durable journal remain",
+            "Uncommitted/changed/corrupt/shared data holds; full preflight precedes unlink and equal bytes do not waive physical identity rechecks",
+            "Cleanup failure preserves publication success and exact known partial unlink counts; cleanup retry does not repeat target effects or overwrite later user edits",
+            "Native owner process termination at verification/removal boundaries restarts with safe reconciliation and receipts",
+            "Explicit reclamation of legacy settled copies remains idempotent and cannot reclaim active recovery",
+            "Schema6 preserves original image provenance when restoration shrinks its live change set; mixed/incomplete provenance refuses before effects",
+            "Schema5 forward recovery remains read-only until approval; authorized restoration records original copy provenance before changing direction",
+            "Legacy restoration with lost original mapping can finish recovery but holds all ambiguous private images with a separate Pending observation"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ]
+        },
+        {
+          "id": "UX-078.retirement-observation-compatibility",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::old_publication_receipts_do_not_invent_retirement_knowledge"
+          ],
+          "assertions": [
+            "Legacy five-field receipts deserialize with retirement unobserved and serialize unchanged; no retirement authority is inferred from missing fields. Pending retirement roundtrips its diagnostic and exact counts while publication remains published; successful retirement has no warning"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ]
+        },
+        {
+          "id": "UX-078.explicit-settled-payload-cleanup",
+          "boundary": "X",
+          "test_ids": [
+            "empack-tests::cli_recovery::cli_settled_image_cleanup_requires_approval_and_keeps_operation_receipts"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Read-only preparation binds selected root, exact journal revision, native directory and image identities without creating absent state",
+            "Approval requires the exact engine-owned plan and replacement summary; active recovery, changed read sets and busy ownership refuse before unlink",
+            "Public clean recovery previews and requires approval; receipts and current project/world bytes remain while only selected settled staging retires",
+            "Repeated cleanup is idempotent; build/all cleanup cannot be combined with a stale recovery-image selection"
+          ]
+        },
+        {
+          "id": "UX-078.native-settled-cleanup-readset",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::prepared_payload_retirement_is_read_only_bound_to_root_and_idempotent",
+            "empack-lib::engine::publication::tests::prepared_payload_retirement_refuses_equal_byte_replacement_and_busy_owner",
+            "empack-lib::engine::publication::tests::payload_retirement_preview_refuses_active_recovery_without_creating_state"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Read-only native plans bind exact root, journal, directory and image identities; no absent state is created",
+            "Wrong root, byte-identical inode replacement, active recovery and busy ownership refuse without unlink",
+            "Successful explicit cleanup preserves journal and project bytes; repeated retirement is idempotent"
+          ]
+        },
+        {
+          "id": "UX-078.host-settled-cleanup-admission",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_has_no_absent_state_effect_and_refuses_active_recovery",
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_requires_exact_grant_and_retains_original_publication_receipt",
+            "empack-lib::engine::api::payload_cleanup::tests::cleanup_rejects_cross_engine_admission_and_changed_journal",
+            "empack-lib::application::engine_host::cleanup::tests::settled_image_cleanup_previews_requires_approval_and_preserves_project_bytes"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Engine plans require exact grant and engine ownership; stale journals refuse without effects",
+            "Absent-state preview creates no files; dry-run and declined approval preserve selected project/state",
+            "Cleanup receipts distinguish logical removals from original publication disposition and release retained reservations"
+          ]
+        },
+        {
+          "id": "UX-078.private-state-capacity",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::retained_cleanup::budget::tests::metadata_inventory_counts_every_namespace_and_never_reads_payloads",
+            "empack-lib::engine::retained_cleanup::budget::tests::incomplete_or_cancelled_inventory_cannot_be_reported_as_empty_capacity",
+            "empack-lib::engine::retained_cleanup::budget::tests::capacity_accounting_refuses_overflow_and_finite_limit_exhaustion",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::a_worker_keeps_native_ownership_after_its_observer_drops",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::finishing_before_worker_retirement_preserves_the_claim",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::interrupted_writes_remain_charged_after_restart_reconciliation",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::finite_capacity_refuses_before_creating_a_payload_or_claim",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::changed_claim_identity_is_not_released_even_when_bytes_match",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::corrupt_or_foreign_claims_are_not_reconciled_as_empty_storage",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::corrupt_prior_receipt_prevents_release_and_unknown_neighbors_are_preserved",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::exceeded_peak_cannot_be_reported_as_successful_release",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::retained_content_backing_keeps_capacity_until_its_last_worker_handle_closes",
+            "empack-lib::engine::publication::tests::private_state_capacity_owner_refuses_publication_before_project_effects",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::pre_admission_temporary_files_remain_charged_without_locking_out_new_work",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::retained_capacity_is_bound_to_its_actual_write_purpose",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::budget_control_crash_worker",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::actual_control_record_process_exits_preserve_charges_and_allow_restart",
+            "empack-lib::engine::retained_cleanup::tests::abandoned_save_backing_keeps_resource_and_cleanup_ownership_until_retirement",
+            "empack-lib::engine::retained_cleanup::budget::lease::tests::older_capacity_claim_without_optional_space_observations_remains_reconcilable"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Complete bounded metadata inventory includes every namespace and opaque leaf; overflow, cancelled/incomplete traversal and finite byte/count exhaustion refuse admission",
+            "Native ownership persists through worker/backing holds after observer loss; close-before-retirement, changed record identity, corrupt/foreign canonical claims/reports retain accounting evidence. Noncanonical neighbors remain untouched and charged.",
+            "Restart reconciles actual stored charges without deleting payloads or replaying publication; overruns remain visible",
+            "Common capacity ownership refuses a competing native publication before project effects; repeated settled publication keeps measured metadata/entry usage bounded",
+            "Budget holds admit only their selected write purpose and nested root association; saved-content retention cannot authorize project publication",
+            "Seven actual subprocess exits at allocation/write/sync/canonical publication/payload/reconciliation/removal points preserve stored data, partial metadata and bounded restart admission; process exits are not power-loss qualification",
+            "After a save observer drops, actual retained backing still owns its file-handle admission and excludes explicit empty-category cleanup; only backing retirement releases those obligations and permits exact cleanup",
+            "Prior schema1 claims without optional total/margin observations remain reconcilable without deleting retained payloads or resetting actual usage"
+          ]
+        },
+        {
+          "id": "UX-078.private-state-symlink-observation",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::retained_cleanup::budget::tests::symlink_targets_remain_outside_the_private_state_inventory",
+            "empack-lib::engine::publication::tests::replaced_private_state_path_cannot_receive_another_roots_budget_record"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Inventory charges the symlink entry and never traverses or reads its external target",
+            "Replacing the selected private-state pathname cannot create budget controls in a foreign root or change source bytes; native identity is checked before accounting effects"
+          ]
+        },
+        {
+          "id": "UX-078.filesystem-relative-free-margin",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::engine::retained_cleanup::budget::space::tests::free_margin_scales_with_capacity_without_weakening_exact_admission",
+            "empack-lib::engine::retained_cleanup::budget::space::tests::unavailable_or_overflowing_capacity_is_not_an_empty_success"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Available-space margin scales to 5% of reported total capacity, capped at 512 MiB; a 128 MiB filesystem is not permanently refused by a desktop-sized margin",
+            "Exact admission cutoffs hold; missing capacity and arithmetic overflow refuse rather than becoming empty success. Actual filesystem/remount observations remain separate native gates"
+          ]
+        },
+        {
+          "id": "UX-078.initial-association-process-retirement",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::root_state::actual_association_initialization_process_exits_allow_safe_retry",
+            "empack-lib::engine::publication::tests::root_state::only_empty_actual_control_files_admit_unassociated_initialization",
+            "empack-lib::engine::publication::tests::root_state::initializer_respects_the_existing_publication_lock_and_rechecks_unknown_members",
+            "empack-lib::engine::publication::tests::root_state::a_directory_named_like_an_initialization_lock_is_not_control_evidence",
+            "empack-lib::engine::publication::tests::root_state::another_process_cannot_initialize_until_the_publication_owner_retires"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Actual isolated test-worker exits at allocation/write/sync/publication allow safe retry while preserving project and abandoned scratch bytes; repeated association keeps the original record",
+            "Empty actual publication locks are recognized, while nonempty/unknown controls, directories and recovery/runtime data refuse; rechecking under the existing lock cannot bless late unknown members",
+            "A separate process observes the held publication lock as a typed busy refusal; retry after actual owner closure converges to one association without rewriting it; this is current-protocol process evidence, not every historical product or powerloss state"
+          ]
+        },
+        {
+          "id": "UX-078.initial-association-model-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_association_fixtures_keep_canonical_and_scratch_roles_separate"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Formal fixture admission preserves canonical versus outside-scratch roles and all four authored outcomes; untyped/unknown fields and authority variants refuse; native process/lock/identity observations remain separate gates"
+          ]
+        },
+        {
+          "id": "UX-078.needed-image-preparation-and-freshness",
+          "boundary": "N",
+          "test_ids": [
+            "empack-lib::engine::publication::tests::restore_preparation_verifies_needed_before_images_without_creating_scratch",
+            "empack-lib::engine::publication::tests::approved_restore_rechecks_a_before_image_changed_after_preview"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A needed corrupt or missing before-image refuses during read-only preparation with image role, operation, target and expected content facts; project, journal and private scratch remain unchanged",
+            "A target still at its original state does not require an unused invalid before-image and can restore without changing project bytes",
+            "A before-image corrupted after approval still refuses during execution; target and journal remain intact, with private failed scratch retained honestly"
+          ]
+        },
+        {
+          "id": "UX-078.public-needed-image-preparation",
+          "boundary": "X",
+          "test_ids": [
+            "empack-tests::cli_recovery::cli_restore_preparation_refuses_needed_invalid_images_before_approval"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A compiler-bound private driver leaves an actual interrupted publication; ordinary CLI inspection stays read-only",
+            "Missing and same-length corrupt needed before-images refuse before approval with operation, image role, target and original cause, both with no approval flag, --dry-run, and --yes",
+            "The executable preserves all fixture bytes, portable attributes and directory membership, including unrelated user content and the unresolved journal; it creates no restore scratch"
           ]
         }
       ],
@@ -15555,6 +15995,74 @@
           ],
           "assertions": [
             "Fixed server-only compilation preserves library feature activation and identical discovery/execution targets; full workspace and private-driver suites retain their separate compilation boundaries"
+          ]
+        },
+        {
+          "id": "UX-080.terminal-progress-is-closed",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::runtime::tests::escaped_progress_reporters_cannot_present_work_after_terminal_completion"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Live callbacks coalesce to the latest work observation before completion",
+            "Terminal completion clears work and permanently closes the observation sink; escaped callbacks cannot revive it before or after registry release",
+            "Owner and observer retain the same terminal result Arc and resources return to zero; progress does not prove worker retirement"
+          ]
+        },
+        {
+          "id": "UX-080.compound-terminal-facts",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::runtime::tests::driver_returned_value_survives_worker_retirement_failure",
+            "empack-lib::engine::runtime::tests::terminal_details_preserve_driver_priority_and_all_worker_faults",
+            "empack-lib::engine::runtime::tests::explicit_retirement_fault_cannot_be_forgotten_by_the_supervisor",
+            "empack-lib::engine::runtime::tests::failed_headline_keeps_returned_output_charged_until_its_last_reader_releases_it"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Retain the exact returned driver value, ordinary driver failure or driver panic independently of every worker retirement fault; compatible headline priority is separate",
+            "Explicit retirement faults survive the later supervisor close; observer eviction does not erase immutable facts",
+            "Returned accounted output remains charged until its last retained reader releases it; worker failure does not grant extra execution or release another owner"
+          ]
+        },
+        {
+          "id": "UX-080.compound-host-results",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::tests::scoped_service_failure_survives_worker_retirement_failure",
+            "empack-lib::application::engine_host::tests::scoped_service_returned_value_and_native_effect_survive_retirement_failure",
+            "empack-lib::application::engine_host::tests::reported_compound_execution_retains_original_cause_and_worker_faults"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Actual scoped service retains its original typed failure or successful returned value when a worker subsequently fails; known native effects and neighbors stay truthful",
+            "Execution failure context survives registry release and preserves original cause, known publication classification and safe typed driver/retirement facts in shared diagnostics",
+            "Retirement failure cannot be hidden by cancellation exit130; an observed result is not an automatic retry or continuation grant"
           ]
         }
       ],
@@ -16573,7 +17081,7 @@
           "id": "UX-087.api-examples-compile",
           "boundary": "U",
           "test_ids": [
-            "doctest::crates/empack-lib/src/engine/api.rs - engine::api::Engine (line 772)",
+            "doctest::crates/empack-lib/src/engine/api.rs - engine::api::Engine (line 808)",
             "doctest::crates/empack-lib/src/lib.rs - (line 18)"
           ],
           "required_platforms": [
@@ -17415,6 +17923,26 @@
             "Automated and unknown cases cannot be excluded through environment deferrals",
             "Separately approved v0.8.5, v0.8.6 and v0.8.7 manual scopes each require Mac managed Prism/server observations for both products; missing records block, supplied failures remain failures, and the scope never rolls forward",
             "The separately approved v0.8.8 scope requires Mac managed and standalone server console/GUI observations for both products; automated variants stay required, missing records block, supplied failures remain failures, and the scope never rolls forward"
+          ]
+        },
+        {
+          "id": "UX-088.publication-specification-result-admission",
+          "boundary": "U",
+          "test_ids": [
+            "python::test_specifications.SpecificationEvidence.test_publication_policy_and_accounting_fields_cannot_be_dropped_or_relabelled"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "independent"
+          ],
+          "assertions": [
+            "Each of six measured policy/accounting fields is compared independently with authored expected results",
+            "Unknown phases/positions, mistyped booleans, negative or out-of-range counts, extra fields and malformed results refuse evidence admission",
+            "This tooling case does not qualify physical retirement, actual roots, cryptography or filesystem effects"
           ]
         }
       ],

@@ -5,7 +5,7 @@ use super::{
     runtime::{RetainedOutput, WorkScope},
 };
 use crate::networking::rate_budget::HostBudgetRegistry;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use empack_core::{
     identity::{PinSelector, ProviderProjectId},
     model::{ContentKind, Coverage, ExpectedContent, NonEmpty, ResolvedPin},
@@ -49,7 +49,7 @@ mod pages;
 mod pin;
 mod problem;
 pub use pages::DownloadPage;
-pub use problem::{ProviderRecordProblem, RecordInvariant};
+pub use problem::{CatalogRequest, ProviderRecordProblem, RecordInvariant};
 use problem::{identity_error, json, record_error, selection_context};
 mod refresh;
 mod search;
@@ -237,7 +237,10 @@ impl ProviderCatalog {
             },
             retained,
             move |cancel| async move {
-                let bytes = transport.project(&selector, &mut budget, &cancel).await?;
+                let bytes = transport
+                    .project(&selector, &mut budget, &cancel)
+                    .await
+                    .with_context(|| CatalogRequest::ProjectSelector(selector.clone()))?;
                 Ok::<_, anyhow::Error>((selector, bytes, budget))
             },
         )?;
@@ -298,8 +301,14 @@ impl ProviderCatalog {
             retained,
             move |cancel| async move {
                 let selector = ProjectSelector::canonical(pin.project.clone());
-                let project = transport.project(&selector, &mut budget, &cancel).await?;
-                let file = transport.selection(&pin, &mut budget, &cancel).await?;
+                let project = transport
+                    .project(&selector, &mut budget, &cancel)
+                    .await
+                    .with_context(|| CatalogRequest::Project(pin.clone()))?;
+                let file = transport
+                    .selection(&pin, &mut budget, &cancel)
+                    .await
+                    .with_context(|| CatalogRequest::Selection(pin.clone()))?;
                 Ok::<_, anyhow::Error>((selector, pin, project, file, budget))
             },
         )?;

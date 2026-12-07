@@ -55,6 +55,30 @@ pub enum CatalogError {
     #[error("Provider search did not identify exactly one project")]
     Ambiguous,
 }
+impl CatalogError {
+    /// Stable public classification without response bodies, headers, or transport locators.
+    pub(in crate::engine) fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidSelector => "invalid-selector",
+            Self::Limit => "resource-limit",
+            Self::Deadline => "deadline",
+            Self::Unauthorized => "unauthorized",
+            Self::NotFound => "not-found",
+            Self::RateLimited => "rate-limited",
+            Self::Server(_) => "server-error",
+            Self::Status(_) => "unexpected-status",
+            Self::Network => "network",
+            Self::Redirect => "redirect-refused",
+            Self::InvalidRecord => "invalid-record",
+            Self::NoCompatibleSelection => "no-compatible-selection",
+            Self::IncompleteLookup => "incomplete-lookup",
+            Self::ContentKindMismatch => "content-kind-mismatch",
+            Self::Identity => "identity-mismatch",
+            Self::UnsupportedKind => "unsupported-kind",
+            Self::Ambiguous => "ambiguous-selection",
+        }
+    }
+}
 #[derive(Clone)]
 pub(super) struct CatalogTransport {
     client: Client,

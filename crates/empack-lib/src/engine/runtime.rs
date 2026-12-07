@@ -59,6 +59,21 @@ pub enum OperationOutcome<T> {
     Completed(T),
     Failed(RuntimeError),
 }
+/// Immutable terminal facts, retained independently of the compatible headline.
+/// A returned value does not certify worker success or grant another execution.
+pub struct TerminalDetails<T> {
+    driver: Arc<OperationOutcome<T>>,
+    retirement_failures: Vec<RuntimeError>,
+}
+type TerminalCell<T> = Arc<Mutex<Option<Arc<TerminalDetails<T>>>>>;
+impl<T> TerminalDetails<T> {
+    pub fn driver(&self) -> &Arc<OperationOutcome<T>> {
+        &self.driver
+    }
+    pub fn retirement_failures(&self) -> &[RuntimeError] {
+        &self.retirement_failures
+    }
+}
 /// Provisional work observations. They carry no locator, credential or completion proof.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkProgress {
@@ -100,10 +115,27 @@ pub struct OperationStatus<T> {
     pub phase: OperationPhase,
     pub terminal: Option<Arc<OperationOutcome<T>>>,
 }
+#[derive(Default)]
+struct ProgressObservation {
+    latest: Option<WorkProgress>,
+    closed: bool,
+}
+impl ProgressObservation {
+    fn report(&mut self, progress: WorkProgress) {
+        if !self.closed {
+            self.latest = Some(progress);
+        }
+    }
+    fn finish(&mut self) {
+        self.closed = true;
+        self.latest = None;
+    }
+}
 struct Entry<T> {
     scope: Arc<ScopeInner>,
     status: watch::Sender<Arc<OperationStatus<T>>>,
     driver: Option<JoinHandle<()>>,
+    details: TerminalCell<T>,
 }
 struct Registry<T> {
     open: bool,
@@ -170,10 +202,12 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
             phase: OperationPhase::Preparing,
             terminal: None,
         }));
+        let details = Arc::new(Mutex::new(None));
+        let final_details = details.clone();
         let operation_cancel = Cancellation::default();
         let scope = Arc::new(ScopeInner {
             operation: id,
-            progress: Arc::new(Mutex::new(None)),
+            progress: Arc::new(Mutex::new(ProgressObservation::default())),
             governor: self.governor.clone(),
             cancel: operation_cancel.child(),
             operation_cancel,
@@ -182,6 +216,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                 accepting: true,
                 attempt: AttemptId(0),
                 tasks: Vec::new(),
+                retirement_failures: Vec::new(),
             }),
         });
         let owned_scope = scope.clone();
@@ -207,15 +242,35 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                 terminal: None,
             }));
             let retired = owned_scope.close_and_retire().await;
-            let outcome = match (result, retired) {
-                (Ok(Ok(value)), Ok(())) => OperationOutcome::Completed(value),
-                (Ok(Err(error)), _) | (_, Err(error)) => OperationOutcome::Failed(error),
-                (Err(_), _) => OperationOutcome::Failed(RuntimeError::Panicked),
+            let driver_panicked = result.is_err();
+            let driver = Arc::new(match result {
+                Ok(Ok(value)) => OperationOutcome::Completed(value),
+                Ok(Err(error)) => OperationOutcome::Failed(error),
+                Err(_) => OperationOutcome::Failed(RuntimeError::Panicked),
+            });
+            // Keep headline priority, while preserving both the actual driver
+            // result and every joined-worker fault even when they disagree.
+            let outcome = match (&*driver, retired) {
+                (OperationOutcome::Failed(_), Err(error)) if driver_panicked => {
+                    Arc::new(OperationOutcome::Failed(error))
+                }
+                (OperationOutcome::Failed(_), _) => driver.clone(),
+                (OperationOutcome::Completed(_), Err(error)) => {
+                    Arc::new(OperationOutcome::Failed(error))
+                }
+                (OperationOutcome::Completed(_), Ok(())) => driver.clone(),
             };
+            *locked(&final_details) = Some(Arc::new(TerminalDetails {
+                driver,
+                retirement_failures: locked(&owned_scope.state).retirement_failures.clone(),
+            }));
+            // The same observation lock excludes a racing escaped callback. Retiring
+            // workers may still report; a completed result cannot revive provisional work.
+            locked(&owned_scope.progress).finish();
             // Store first; watch notifications are hints and can be missed or coalesced.
             final_status.send_replace(Arc::new(OperationStatus {
                 phase: OperationPhase::Terminal,
-                terminal: Some(Arc::new(outcome)),
+                terminal: Some(outcome),
             }));
             if !retain {
                 locked(&owner_registry).entries.remove(&id);
@@ -227,6 +282,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                 scope: scope.clone(),
                 status,
                 driver: Some(driver),
+                details: details.clone(),
             },
         );
         Ok(OperationHandle {
@@ -235,6 +291,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
             progress: scope.progress.clone(),
             cancel: scope.operation_cancel.clone(),
             cancel_on_drop: true,
+            details,
         })
     }
     pub fn observe(&self, id: OperationId) -> Option<OperationHandle<T>> {
@@ -247,6 +304,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                 progress: entry.scope.progress.clone(),
                 cancel: entry.scope.operation_cancel.clone(),
                 cancel_on_drop: false,
+                details: entry.details.clone(),
             })
     }
     /// Explicit result retention policy. Active entries cannot be evicted by a disconnected client.
@@ -279,6 +337,7 @@ impl<T: Send + Sync + 'static> OperationRuntime<T> {
                             progress: entry.scope.progress.clone(),
                             cancel: entry.scope.operation_cancel.clone(),
                             cancel_on_drop: false,
+                            details: entry.details.clone(),
                         },
                         entry.driver.take(),
                     )
@@ -309,17 +368,24 @@ pub struct OperationHandle<T> {
     receiver: watch::Receiver<Arc<OperationStatus<T>>>,
     cancel: Cancellation,
     cancel_on_drop: bool,
-    progress: Arc<Mutex<Option<WorkProgress>>>,
+    progress: Arc<Mutex<ProgressObservation>>,
+    details: TerminalCell<T>,
 }
 impl<T> OperationHandle<T> {
     pub fn id(&self) -> OperationId {
         self.id
     }
+    /// Coalesced live work only. Terminal completion clears and permanently closes this sink.
     pub fn progress(&self) -> Option<WorkProgress> {
-        locked(&self.progress).clone()
+        locked(&self.progress).latest.clone()
     }
     pub fn status(&self) -> Arc<OperationStatus<T>> {
         self.receiver.borrow().clone()
+    }
+    /// Available after terminal publication, including after registry eviction.
+    pub fn terminal_details(&self) -> Option<Arc<TerminalDetails<T>>> {
+        self.receiver.borrow().terminal.as_ref()?;
+        locked(&self.details).clone()
     }
     pub fn subscribe(&self) -> watch::Receiver<Arc<OperationStatus<T>>> {
         self.receiver.clone()
@@ -351,10 +417,11 @@ struct ScopeState {
     accepting: bool,
     attempt: AttemptId,
     tasks: Vec<JoinHandle<Result<(), RuntimeError>>>,
+    retirement_failures: Vec<RuntimeError>,
 }
 struct ScopeInner {
     operation: OperationId,
-    progress: Arc<Mutex<Option<WorkProgress>>>,
+    progress: Arc<Mutex<ProgressObservation>>,
     governor: ResourceGovernor,
     cancel: Cancellation,
     operation_cancel: Cancellation,
@@ -375,15 +442,21 @@ impl ScopeInner {
             self.cancel.cancel();
             std::mem::take(&mut state.tasks)
         };
-        let mut result = Ok(());
+        let mut failures = Vec::new();
         for task in tasks {
             match task.await {
                 Ok(Ok(())) => {}
-                Ok(Err(error)) => result = Err(error),
-                Err(_) => result = Err(RuntimeError::Panicked),
+                Ok(Err(error)) => failures.push(error),
+                Err(_) => failures.push(RuntimeError::Panicked),
             }
         }
-        result
+        let mut state = locked(&self.state);
+        state.retirement_failures.extend(failures);
+        state
+            .retirement_failures
+            .last()
+            .cloned()
+            .map_or(Ok(()), Err)
     }
 }
 /// The driver owns this capability. Workers get only a cancellation token and owned inputs.
@@ -392,13 +465,13 @@ pub struct WorkScope {
 }
 impl WorkScope {
     pub(super) fn report_progress(&self, progress: WorkProgress) {
-        *locked(&self.inner.progress) = Some(progress);
+        locked(&self.inner.progress).report(progress);
     }
 
     /// An observation sink, without worker, storage or execution authority.
     pub(super) fn progress_reporter(&self) -> impl Fn(WorkProgress) + Send + Sync + use<> {
         let progress = self.inner.progress.clone();
-        move |observation| *locked(&progress) = Some(observation)
+        move |observation| locked(&progress).report(observation)
     }
 
     /// Reserve retained storage before a worker can write it. The storage owner receives the

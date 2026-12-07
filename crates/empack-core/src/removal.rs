@@ -46,15 +46,66 @@ pub enum RemovalError {
 impl fmt::Display for RemovalError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownSelection(key) => write!(f, "Unknown dependency selection: {}", key.as_str()),
-            Self::DuplicateSelection(key) => write!(f, "Repeated dependency selection: {}", key.as_str()),
-            Self::NotExplicitRoot(key) => write!(f, "Dependency is not an explicit root: {}", key.as_str()),
-            Self::RequiredBy(_) => f.write_str("Retained dependencies require selected content; retain the content or select its dependents explicitly"),
-            Self::IncompleteEvidence(_) => f.write_str("Retained dependency evidence is incomplete; resolve it before deleting content or explicitly forget roots while retaining content"),
+            Self::UnknownSelection(key) => {
+                write!(f, "Unknown dependency selection: {}", key.as_str())
+            }
+            Self::DuplicateSelection(key) => {
+                write!(f, "Repeated dependency selection: {}", key.as_str())
+            }
+            Self::NotExplicitRoot(key) => {
+                write!(f, "Dependency is not an explicit root: {}", key.as_str())
+            }
+            Self::RequiredBy(keys) => {
+                f.write_str("Retained dependencies require selected content; retain the content or select its dependents explicitly. Affected retained selections: ")?;
+                write_keys(f, keys)
+            }
+            Self::IncompleteEvidence(keys) => {
+                f.write_str("Retained dependency evidence is incomplete; resolve the missing evidence, explicitly accept the unknown dependency risk with --acknowledge-unknown, or use --forget to remove authoring roots while keeping installed content. Known required dependencies still block content removal. Affected retained selections: ")?;
+                write_keys(f, keys)
+            }
         }
     }
 }
 impl core::error::Error for RemovalError {}
+
+fn write_keys(f: &mut fmt::Formatter<'_>, keys: &[DependencyKey]) -> fmt::Result {
+    for (index, key) in keys.iter().enumerate() {
+        if index != 0 {
+            f.write_str(", ")?;
+        }
+        f.write_str(key.as_str())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+    use alloc::{string::ToString, vec};
+
+    #[test]
+    fn refusal_names_evidence_and_distinguishes_safe_choices() {
+        let keys = vec![
+            DependencyKey::parse("local").unwrap(),
+            DependencyKey::parse("renderer").unwrap(),
+        ];
+        let incomplete = RemovalError::IncompleteEvidence(keys.clone()).to_string();
+        assert!(
+            incomplete.contains("Affected retained selections: local, renderer"),
+            "{incomplete}"
+        );
+        assert!(incomplete.contains("--acknowledge-unknown"), "{incomplete}");
+        assert!(
+            incomplete.contains("--forget") && incomplete.contains("keeping installed content")
+        );
+        let required = RemovalError::RequiredBy(keys).to_string();
+        assert!(
+            required.contains("Affected retained selections: local, renderer"),
+            "{required}"
+        );
+        assert!(!required.contains("--acknowledge-unknown"));
+    }
+}
 
 /// Pure next-state proposal, without native file observations or deletion authority.
 #[derive(Debug, Clone)]

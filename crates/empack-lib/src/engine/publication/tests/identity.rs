@@ -27,7 +27,7 @@ fn recovery_journals_bind_persistent_objects_without_rewriting_records() {
         let mut wire: serde_json::Value =
             serde_json::from_slice(&directory.read("journal.json").unwrap()).unwrap();
         assert_eq!(
-            wire["schema"], 5,
+            wire["schema"], JOURNAL_SCHEMA,
             "new journals must use durable object bindings"
         );
         assert_eq!(wire["root"].as_object().unwrap().len(), 1);
@@ -92,7 +92,7 @@ fn recovery_journals_bind_persistent_objects_without_rewriting_records() {
         assert!(!publisher.recovery_required(&root).unwrap());
         let final_wire: serde_json::Value =
             serde_json::from_slice(&directory.read("journal.json").unwrap()).unwrap();
-        assert_eq!(final_wire["schema"], 5);
+        assert_eq!(final_wire["schema"], JOURNAL_SCHEMA);
     }
 }
 
@@ -270,4 +270,183 @@ fn retained_preparation_identity_refuses_foreign_or_obsolete_records_before_clea
         b"old intent"
     );
     retention::reclaim_preparation(&state, &root).unwrap();
+}
+
+#[test]
+fn schema5_recovery_is_read_only_until_approval_and_preserves_image_provenance() {
+    for action in [RecoveryAction::Finish, RecoveryAction::Restore] {
+        let project = tempfile::tempdir().unwrap();
+        fixture(project.path());
+        let host = tempfile::tempdir().unwrap();
+        let publisher = Publisher::open(&host.path().join("private")).unwrap();
+        let root = ProjectReadRoot::open(project.path()).unwrap();
+        publisher
+            .publish_with_hook(&root, prepare(&root), &Cancellation::default(), &mut |at| {
+                if at == PublicationPoint::TargetChanged {
+                    anyhow::bail!("legacy fixture interrupted");
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        let state = publisher.project_state(&root).unwrap();
+        let mut old: serde_json::Value =
+            serde_json::from_slice(&state.read("journal.json").unwrap()).unwrap();
+        old["schema"] = LEGACY_JOURNAL_SCHEMA.into();
+        old.as_object_mut().unwrap().remove("retained_images");
+        let old_bytes = serde_json::to_vec(&old).unwrap();
+        state.write("journal.json", &old_bytes).unwrap();
+        let before = crate::test_support::file_bytes(host.path());
+        let prepared = publisher.prepare_recovery(&root, action).unwrap().unwrap();
+        assert_eq!(crate::test_support::file_bytes(host.path()), before);
+        let receipt = publisher.recover_prepared(&root, prepared).unwrap();
+        assert_eq!(receipt.payload_retirement, Some(PayloadRetirement::Retired));
+        let final_journal = load_journal(&state).unwrap().unwrap();
+        assert!(final_journal.committed);
+        match action {
+            RecoveryAction::Finish => {
+                assert_eq!(final_journal.schema, LEGACY_JOURNAL_SCHEMA);
+                assert!(final_journal.retained_images.is_none());
+                assert_eq!(
+                    fs::read(project.path().join("empack.yml")).unwrap(),
+                    b"new intent"
+                );
+            }
+            RecoveryAction::Restore => {
+                assert_eq!(final_journal.schema, JOURNAL_SCHEMA);
+                assert!(final_journal.retained_images.is_some());
+                assert_eq!(
+                    fs::read(project.path().join("empack.yml")).unwrap(),
+                    b"old intent"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn mixed_or_incomplete_image_provenance_refuses_without_effects() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    publisher
+        .publish_with_hook(&root, prepare(&root), &Cancellation::default(), &mut |at| {
+            if at == PublicationPoint::IntentDurable {
+                anyhow::bail!("retain prepared native fixture");
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    let state = publisher.project_state(&root).unwrap();
+    let original: serde_json::Value =
+        serde_json::from_slice(&state.read("journal.json").unwrap()).unwrap();
+    for variant in 0..4 {
+        let mut invalid = original.clone();
+        match variant {
+            0 => {
+                invalid.as_object_mut().unwrap().remove("retained_images");
+            }
+            1 => {
+                invalid["schema"] = LEGACY_JOURNAL_SCHEMA.into();
+            }
+            2 => {
+                invalid["retained_images"]["unowned"] =
+                    invalid["retained_images"]["after-0"].clone();
+            }
+            _ => {
+                invalid["retained_images"]["after-0"]["bytes"] = 123456.into();
+            }
+        }
+        state
+            .write("journal.json", serde_json::to_vec(&invalid).unwrap())
+            .unwrap();
+        let project_before = crate::test_support::file_bytes(project.path());
+        let host_before = crate::test_support::file_bytes(host.path());
+        assert!(
+            publisher
+                .prepare_recovery(&root, RecoveryAction::Finish)
+                .is_err()
+        );
+        assert!(publisher.recover(&root).is_err());
+        assert_eq!(
+            crate::test_support::file_bytes(project.path()),
+            project_before
+        );
+        assert_eq!(crate::test_support::file_bytes(host.path()), host_before);
+    }
+}
+
+#[test]
+fn legacy_restoration_completes_but_holds_images_with_lost_original_mapping() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    publisher
+        .publish_with_hook(&root, prepare(&root), &Cancellation::default(), &mut |at| {
+            if at == PublicationPoint::TargetChanged {
+                anyhow::bail!("interrupted forward fixture");
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    publisher
+        .restore_with_hook(&root, &mut |at| {
+            if at == PublicationPoint::IntentDurable {
+                anyhow::bail!("interrupted restoration fixture");
+            }
+            Ok(())
+        })
+        .unwrap_err();
+    let state = publisher.project_state(&root).unwrap();
+    let mut wire: serde_json::Value =
+        serde_json::from_slice(&state.read("journal.json").unwrap()).unwrap();
+    wire["schema"] = LEGACY_JOURNAL_SCHEMA.into();
+    wire.as_object_mut().unwrap().remove("retained_images");
+    state
+        .write("journal.json", serde_json::to_vec(&wire).unwrap())
+        .unwrap();
+    let journal = load_journal(&state).unwrap().unwrap();
+    let retained = state.open_dir_nofollow(&journal.operation).unwrap();
+    let originals: BTreeMap<_, _> = retained
+        .entries()
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name();
+            let bytes = retained.read(&name).unwrap();
+            (name, bytes)
+        })
+        .collect();
+    assert!(originals.len() >= 3);
+    let prepared = publisher
+        .prepare_recovery(&root, RecoveryAction::Finish)
+        .unwrap()
+        .unwrap();
+    let receipt = publisher.recover_prepared(&root, prepared).unwrap();
+    assert_eq!(receipt.disposition, PublicationDisposition::Restored);
+    assert!(matches!(
+        receipt.payload_retirement,
+        Some(PayloadRetirement::Pending {
+            removed_files: 0,
+            removed_bytes: 0,
+            ..
+        })
+    ));
+    assert_eq!(
+        fs::read(project.path().join("empack.yml")).unwrap(),
+        b"old intent"
+    );
+    assert!(!publisher.recovery_required(&root).unwrap());
+    for (name, bytes) in originals {
+        assert_eq!(retained.read(name).unwrap(), bytes);
+    }
+    assert!(
+        load_journal(&state)
+            .unwrap()
+            .unwrap()
+            .retained_images
+            .is_none()
+    );
 }

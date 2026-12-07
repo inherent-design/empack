@@ -239,3 +239,41 @@ async fn selected_artifact_link_cannot_delete_outside_bytes_or_start_cache_clean
     );
     assert!(!root.path().join("state").exists());
 }
+
+#[tokio::test]
+async fn settled_image_cleanup_previews_requires_approval_and_preserves_project_bytes() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("project")).unwrap();
+    crate::engine::publication::tests::committed_retirement_fixture(
+        &root.path().join("project"),
+        &root.path().join("state"),
+    );
+    let selected = Selection::parse(&["recovery".into()]).unwrap();
+    assert!(Selection::parse(&["builds".into(), "recovery".into()]).is_err());
+    let before = crate::test_support::file_bytes(root.path());
+    for (yes, dry) in [(true, true), (false, false)] {
+        clean_selected(&session(root.path(), yes, dry), selected, None)
+            .await
+            .unwrap();
+        assert_eq!(crate::test_support::file_bytes(root.path()), before);
+    }
+    let project_before = crate::test_support::file_bytes(&root.path().join("project"));
+    clean_selected(&session(root.path(), true, false), selected, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        crate::test_support::file_bytes(&root.path().join("project")),
+        project_before
+    );
+    let after = crate::test_support::file_bytes(root.path());
+    assert!(after.len() < before.len());
+    assert!(
+        after
+            .iter()
+            .any(|(p, _)| p.file_name().is_some_and(|n| n == "journal.json"))
+    );
+    clean_selected(&session(root.path(), true, false), selected, None)
+        .await
+        .unwrap();
+    assert_eq!(crate::test_support::file_bytes(root.path()), after);
+}

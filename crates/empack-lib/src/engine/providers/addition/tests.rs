@@ -1384,6 +1384,194 @@ async fn restricted_input_is_reported_before_unrelated_download_failure() {
 }
 
 #[tokio::test]
+async fn obsolete_filename_binding_refusal_retains_dependency_selection_and_role() {
+    use crate::engine::diagnostics::{Diagnostic, DiagnosticPhase};
+    let mut server = Server::new_async().await;
+    let mut response = version("project1", "version1", json!([]));
+    response["files"][0]["filename"] = json!("menu-2.jar");
+    records(&mut server, "project1", "renderer", "mod", &response).await;
+    let mut selected = input("renderer", true);
+    let original = current();
+    let before = original.clone();
+    selected.files = ProviderFiles::Placed(BTreeMap::from([(
+        "filename:menu-1.jar".into(),
+        NonEmpty::new(vec![Placement {
+            destination: empack_core::path::InstallDestination::parse("mods/menu.jar").unwrap(),
+            layer: ContentLayer::Client,
+            requirements: selected.requirements.clone(),
+        }])
+        .unwrap(),
+    )]));
+    let (outcome, governor) =
+        resolve_with_current(&server, original.clone(), vec![selected], limits()).await;
+    let OperationOutcome::Completed(Err(error)) = &*outcome else {
+        panic!("An obsolete exact filename binding was admitted")
+    };
+    let diagnostic = Diagnostic::from_error(error, DiagnosticPhase::Preparation);
+    let object = diagnostic
+        .object
+        .as_deref()
+        .expect("Missing binding identity");
+    assert!(
+        object.contains("chosen-alias")
+            && object.contains("project1")
+            && object.contains("version1"),
+        "{diagnostic:?}"
+    );
+    assert!(
+        diagnostic
+            .expected
+            .as_deref()
+            .unwrap()
+            .contains("filename:menu-1.jar")
+    );
+    assert!(
+        diagnostic
+            .observed
+            .as_deref()
+            .unwrap()
+            .contains("menu-2.jar")
+    );
+    let human = format!("{error:#}");
+    assert!(
+        human.contains("Selected provider file is missing"),
+        "{human}"
+    );
+    assert!(human.contains("empack.bindings.yml"), "{human}");
+    assert_eq!(original.intent(), before.intent());
+    assert_eq!(original.lock(), before.lock());
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+
+#[tokio::test]
+async fn required_selection_failure_keeps_the_parent_edge_and_attempted_filters() {
+    use crate::engine::diagnostics::{Diagnostic, DiagnosticPhase};
+    let mut server = Server::new_async().await;
+    records(
+        &mut server,
+        "project1",
+        "renderer",
+        "mod",
+        &version(
+            "project1",
+            "version1",
+            json!([{"project_id":"project2","dependency_type":"required"}]),
+        ),
+    )
+    .await;
+    let mut child = version("project2", "version2", json!([]));
+    child["game_versions"] = json!(["0.0"]);
+    records(&mut server, "project2", "library", "mod", &child).await;
+    let original = current();
+    let before = original.clone();
+    let (outcome, governor) = resolve_with_current(
+        &server,
+        original.clone(),
+        vec![input("renderer", true)],
+        limits(),
+    )
+    .await;
+    let OperationOutcome::Completed(Err(error)) = &*outcome else {
+        panic!("An unavailable required compatible selection was admitted")
+    };
+    assert!(matches!(
+        error.downcast_ref::<CatalogError>(),
+        Some(CatalogError::NoCompatibleSelection)
+    ));
+    let diagnostic = Diagnostic::from_error(error, DiagnosticPhase::Preparation);
+    let object = diagnostic
+        .object
+        .as_deref()
+        .expect("Missing required-edge identity");
+    assert!(
+        object.contains("project1") && object.contains("version1") && object.contains("project2"),
+        "{diagnostic:?}"
+    );
+    let filters = diagnostic.expected.as_deref().unwrap();
+    assert!(
+        filters.contains("1.20.1")
+            && filters.contains("fabric")
+            && filters.contains("prefer-stable"),
+        "{filters}"
+    );
+    assert_eq!(
+        diagnostic.observed.as_deref(),
+        Some("no-compatible-selection")
+    );
+    assert_eq!(original.intent(), before.intent());
+    assert_eq!(original.lock(), before.lock());
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+
+#[tokio::test]
+async fn required_catalog_failure_keeps_metadata_stage_without_response_content() {
+    use crate::engine::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+    let mut server = Server::new_async().await;
+    records(
+        &mut server,
+        "project1",
+        "renderer",
+        "mod",
+        &version(
+            "project1",
+            "version1",
+            json!([{"project_id":"project2","dependency_type":"required"}]),
+        ),
+    )
+    .await;
+    let project = server.mock("GET", "/project/project2")
+        .with_body(json!({"id":"project2","slug":"library","title":"Library","project_type":"mod","loaders":["fabric"]}).to_string())
+        .expect(2).create_async().await;
+    let versions = server
+        .mock("GET", "/project/project2/version")
+        .match_query(Matcher::Any)
+        .with_status(404)
+        .with_body(
+            "untrusted-response https://user:fixture-only@example.invalid/?token=not-an-identity",
+        )
+        .expect(1)
+        .create_async()
+        .await;
+    let (outcome, governor) = resolve(&server, vec![input("renderer", true)], limits()).await;
+    let OperationOutcome::Completed(Err(error)) = &*outcome else {
+        panic!("A missing required catalog response was accepted")
+    };
+    assert!(matches!(
+        error.downcast_ref::<CatalogError>(),
+        Some(CatalogError::NotFound)
+    ));
+    let diagnostic = Diagnostic::from_error(error, DiagnosticPhase::Preparation);
+    assert_eq!(diagnostic.code, DiagnosticCode::AcquisitionFailed);
+    assert_eq!(diagnostic.phase, DiagnosticPhase::Acquisition);
+    let object = diagnostic.object.as_deref().unwrap();
+    assert!(
+        object.contains("project1") && object.contains("version1") && object.contains("project2"),
+        "{object}"
+    );
+    assert!(
+        diagnostic
+            .expected
+            .as_deref()
+            .unwrap()
+            .contains("available-version metadata")
+    );
+    assert_eq!(diagnostic.observed.as_deref(), Some("not-found"));
+    let encoded = serde_json::to_string(&diagnostic).unwrap();
+    let human = format!("{error:#}");
+    for value in [&encoded, &human] {
+        assert!(
+            !value.contains("untrusted-response")
+                && !value.contains("fixture-only")
+                && !value.contains("token="),
+            "{value}"
+        );
+    }
+    project.assert_async().await;
+    versions.assert_async().await;
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+
+#[tokio::test]
 async fn primary_binding_survives_provider_filename_changes() {
     let mut server = Server::new_async().await;
     let mut first = version("project1", "version1", json!([]));

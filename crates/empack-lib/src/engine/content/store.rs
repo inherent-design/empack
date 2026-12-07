@@ -37,6 +37,7 @@ impl Default for ContentStoreLimits {
 struct Store {
     root: Dir,
     limits: ContentStoreLimits,
+    _retention: Option<crate::engine::retained_cleanup::budget::WorkerHold>,
 }
 /// Read-only capability. It cannot create the store, insert bytes, or evict content.
 #[derive(Clone)]
@@ -132,6 +133,24 @@ impl FileContentLookup {
     }
 }
 impl FileContentStore {
+    pub(in crate::engine) fn open_retaining(
+        path: &Path,
+        limits: ContentStoreLimits,
+        hold: crate::engine::retained_cleanup::budget::WorkerHold,
+    ) -> Result<Self> {
+        hold.check_content_retention()?;
+        let parent = path
+            .parent()
+            .context("Retained store lacks private-state parent")?;
+        hold.check_root(&crate::engine::publication::open_private_directory(
+            parent, false,
+        )?)?;
+        let mut store = Self::open(path, limits)?;
+        Arc::get_mut(&mut store.0)
+            .context("New retained store is already shared")?
+            ._retention = Some(hold);
+        Ok(store)
+    }
     /// Open an already initialized host store without creating storage or coordination files.
     /// Mutation still requires the explicit store capability and an approved operation.
     pub fn open_existing(path: &Path, limits: ContentStoreLimits) -> Result<Option<Self>> {
@@ -445,7 +464,11 @@ fn open(path: &Path, create: bool, limits: ContentStoreLimits) -> Result<Store> 
     }
     #[cfg(windows)]
     crate::engine::windows_privacy::verify(&root)?;
-    Ok(Store { root, limits })
+    Ok(Store {
+        root,
+        limits,
+        _retention: None,
+    })
 }
 
 #[cfg(test)]

@@ -799,6 +799,12 @@ pub(super) async fn publish_addition(
 ) -> Result<()> {
     let view = prepared.view().add().context("Missing addition preview")?;
     show_batch(session, view.batch.as_ref());
+    for key in &view.restored_roots {
+        session.display().status().info(&format!(
+            "Restore direct declaration {}; keep its exact retained selection and installed files",
+            key.as_str()
+        ));
+    }
     for (key, previous) in &view.replaced {
         session.display().status().info(&format!(
             "Replace {}: {} ({})",

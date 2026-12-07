@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "cases": [
+    {"id":"empty-admission","active":false,"actual":0,"limit":10,"peak":0,"claimEpoch":1,"requestEpoch":1,"workers":0,"request":10,"write":1,"expected":[true,false,false,true]},
+    {"id":"exhausted-admission","active":false,"actual":7,"limit":10,"peak":0,"claimEpoch":1,"requestEpoch":1,"workers":0,"request":4,"write":0,"expected":[false,false,false,true]},
+    {"id":"already-over-capacity","active":false,"actual":11,"limit":10,"peak":0,"claimEpoch":1,"requestEpoch":1,"workers":0,"request":0,"write":0,"expected":[false,false,false,false]},
+    {"id":"closed-owner-release","active":true,"actual":3,"limit":10,"peak":10,"claimEpoch":3,"requestEpoch":3,"workers":0,"request":0,"write":7,"expected":[false,true,true,true]},
+    {"id":"physical-worker-live","active":true,"actual":3,"limit":10,"peak":10,"claimEpoch":3,"requestEpoch":3,"workers":1,"request":0,"write":7,"expected":[false,false,true,true]},
+    {"id":"multiple-physical-workers","active":true,"actual":3,"limit":10,"peak":10,"claimEpoch":3,"requestEpoch":3,"workers":2,"request":0,"write":8,"expected":[false,false,false,true]},
+    {"id":"stale-release-token","active":true,"actual":3,"limit":10,"peak":10,"claimEpoch":4,"requestEpoch":3,"workers":0,"request":0,"write":0,"expected":[false,false,true,true]},
+    {"id":"future-release-token","active":true,"actual":3,"limit":10,"peak":10,"claimEpoch":4,"requestEpoch":5,"workers":0,"request":0,"write":0,"expected":[false,false,true,true]},
+    {"id":"materialized-full-peak","active":true,"actual":10,"limit":10,"peak":10,"claimEpoch":4,"requestEpoch":4,"workers":0,"request":0,"write":1,"expected":[false,true,false,true]},
+    {"id":"overrun-remains-charged","active":true,"actual":11,"limit":10,"peak":10,"claimEpoch":4,"requestEpoch":4,"workers":0,"request":0,"write":0,"expected":[false,true,false,false]},
+    {"id":"peak-over-limit","active":true,"actual":1,"limit":10,"peak":11,"claimEpoch":4,"requestEpoch":4,"workers":0,"request":0,"write":1,"expected":[false,true,true,false]},
+    {"id":"idle-ignores-stale-peak","active":false,"actual":3,"limit":10,"peak":100,"claimEpoch":4,"requestEpoch":4,"workers":9,"request":7,"write":0,"expected":[true,false,false,true]}
+  ]
+}

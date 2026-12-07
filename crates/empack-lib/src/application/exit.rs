@@ -24,16 +24,20 @@ impl EmpackExitCode {
 }
 
 pub fn classify_error(error: &Error) -> EmpackExitCode {
-    use crate::engine::diagnostics::{Diagnostic, RecoveryClassification};
+    use crate::engine::diagnostics::{Diagnostic, RecoveryClassification, RuntimeFailurePhase};
     // An interrupt can be retained beneath a failed cleanup or uncertain result.
     // The completed operation's recovery facts take precedence over that input.
     if find_chain_error::<Diagnostic>(error).is_some_and(|diagnostic| {
-        matches!(
-            diagnostic.recovery,
-            RecoveryClassification::Required
-                | RecoveryClassification::InspectRecovery
-                | RecoveryClassification::PartiallyCompleted
-        )
+        diagnostic
+            .runtime_failures
+            .iter()
+            .any(|failure| failure.phase == RuntimeFailurePhase::Retirement)
+            || matches!(
+                diagnostic.recovery,
+                RecoveryClassification::Required
+                    | RecoveryClassification::InspectRecovery
+                    | RecoveryClassification::PartiallyCompleted
+            )
     }) {
         return EmpackExitCode::General;
     }

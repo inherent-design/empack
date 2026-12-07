@@ -463,6 +463,22 @@ jobs:
           path: bootstrap/target
       - uses: ./.github/actions/rust-toolchain
       - run: python3 scripts/verify.py python --output .git/candidate-python
+      - uses: actions/cache@v5
+        with:
+          path: target/spec-tools
+          key: spec-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('spec/toolchain.json') }}
+      - run: python3 scripts/setup-spec-tools.py
+      - name: Check maintained specifications for the candidate source
+        env:
+          LEAN: ${{ github.workspace }}/target/spec-tools/lean-4.34.0-linux/bin/lean
+          BEND: ${{ github.workspace }}/target/spec-tools/bend/bin/bend
+        run: python3 scripts/verify.py specifications --output .git/candidate-specifications
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: candidate-specifications
+          path: .git/candidate-specifications/
+          if-no-files-found: error
       - uses: actions/download-artifact@v8
         with:
           pattern: candidate-python-native-*

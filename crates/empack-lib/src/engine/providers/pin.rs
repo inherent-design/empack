@@ -36,7 +36,10 @@ impl ProviderCatalog {
             },
             retained,
             move |cancel| async move {
-                let bytes = transport.pin(&pin, &mut budget, &cancel).await?;
+                let bytes = transport
+                    .pin(&pin, &mut budget, &cancel)
+                    .await
+                    .with_context(|| CatalogRequest::UnownedSelection(pin.clone()))?;
                 Ok::<_, anyhow::Error>((pin, bytes, budget))
             },
         )?;
@@ -80,7 +83,8 @@ impl ProviderCatalog {
                         &mut budget,
                         &cancel,
                     )
-                    .await?;
+                    .await
+                    .with_context(|| CatalogRequest::Project(pin.clone()))?;
                 Ok::<_, anyhow::Error>((pin, file, project, budget))
             },
         )?;

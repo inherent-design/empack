@@ -28,8 +28,26 @@ fn marker(state: &Dir) -> Result<Option<Vec<u8>>> {
 }
 impl InstanceRunLease {
     pub(in crate::engine) fn begin(&mut self) -> Result<()> {
+        use crate::engine::retained_cleanup::budget::{Budget, Charge, Purpose};
         ensure!(self.marker.is_none(), "Runtime lease was already started");
         ensure_stopped(&self.state)?;
+        let budget =
+            Budget::acquire_bound(&self.host_state, self.host_binding, Default::default())?;
+        budget.reconcile_retired(&Cancellation::default())?;
+        let storage = budget.reserve(
+            Purpose::RuntimeEvidence,
+            format!(
+                "runtime-{}-{:x}",
+                std::process::id(),
+                NEXT_OPERATION.fetch_add(1, Ordering::Relaxed)
+            ),
+            Charge {
+                bytes: 8192,
+                objects: 2,
+            },
+            0,
+            &Cancellation::default(),
+        )?;
         let record = serde_json::json!({
             "schema": 1,
             "parent": std::process::id(),
@@ -38,6 +56,7 @@ impl InstanceRunLease {
         let bytes = serde_json::to_vec(&record)?;
         write_record(&self.state, MARKER, &record)?;
         self.marker = Some(bytes);
+        storage.finish().context("Runtime has not started; its evidence was recorded but storage accounting needs inspection")?;
         Ok(())
     }
     /// Only call after process retirement is established, including cancellation and spawn failure.
@@ -82,6 +101,14 @@ impl Publisher {
         root: &ProjectReadRoot,
         expected: PendingRuntime,
     ) -> Result<()> {
+        if let Some(owner) = self.admit_storage(
+            crate::engine::retained_cleanup::budget::Purpose::RuntimeEvidence,
+            super::storage_budget::metadata_charge(),
+            0,
+            &Cancellation::default(),
+        )? {
+            return owner.metadata(|publisher| publisher.acknowledge_stopped(root, expected));
+        }
         root.check_binding()?;
         ensure!(
             Binding::from(root.binding) == expected.root,

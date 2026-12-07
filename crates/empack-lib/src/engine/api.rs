@@ -55,6 +55,8 @@ struct PublicationWorkerFailed(#[source] RuntimeError);
 pub use super::dependency_content::{DependencyContent, DependencyContents};
 mod addition;
 mod cache_cleanup;
+mod payload_cleanup;
+pub use payload_cleanup::{PayloadCleanPreview, PayloadCleanReceipt};
 mod cleanup;
 pub use cache_cleanup::{CacheCleanPreview, CacheCleanReceipt, CacheCleanRequest};
 pub use cleanup::{CleanPreview, CleanReceipt, CleanRequest};
@@ -394,6 +396,7 @@ pub enum OperationPreview {
     ReleasePublication(ReleasePublicationPreview),
     Instance(InstancePreview),
     CacheClean(CacheCleanPreview),
+    PayloadClean(PayloadCleanPreview),
     Clean(CleanPreview),
     Recovery(RecoverPreview),
     Build(BuildPreview),
@@ -414,6 +417,7 @@ impl OperationPreview {
             Self::ReleasePublication(view) => view.plan,
             Self::Instance(view) => view.plan,
             Self::CacheClean(view) => view.plan,
+            Self::PayloadClean(view) => view.plan,
             Self::Clean(view) => view.plan,
             Self::Recovery(view) => view.plan,
             Self::Build(view) => view.plan,
@@ -423,6 +427,12 @@ impl OperationPreview {
             Self::AdoptObserved(view) => view.plan,
             Self::Sync(view) => view.plan,
             Self::Import(view) | Self::Initialize(view) => view.plan,
+        }
+    }
+    pub fn payload_clean(&self) -> Option<&PayloadCleanPreview> {
+        match self {
+            Self::PayloadClean(view) => Some(view),
+            _ => None,
         }
     }
     pub fn cache_clean(&self) -> Option<&CacheCleanPreview> {
@@ -499,6 +509,7 @@ impl OperationPreview {
             Self::ReleasePublication(view) => Some(view.replacement),
             Self::Instance(view) => Some(view.replacement),
             Self::CacheClean(view) => Some(view.replacement),
+            Self::PayloadClean(view) => Some(view.replacement),
             Self::Clean(view) => Some(view.replacement),
             Self::Recovery(view) => Some(view.replacement),
             Self::Remove(view) => Some(view.replacement),
@@ -525,6 +536,7 @@ enum PreparedKind {
     ReleasePublication(Box<release_publication::PreparedReleasePublication>),
     Instance(Box<instance::PreparedInstanceOperation>),
     CacheClean(Box<cache_cleanup::PreparedCacheCleanup>),
+    PayloadClean(Box<payload_cleanup::PreparedPayloadCleanup>),
     Clean(Box<cleanup::PreparedCleanup>),
     Recovery(Box<recovery::PreparedRecoveryOperation>),
     Build(Box<PreparedBuild>),
@@ -546,6 +558,7 @@ impl PreparedKind {
             }
             Self::Instance(value) => OperationPreview::Instance(value.view.clone()),
             Self::CacheClean(value) => OperationPreview::CacheClean(value.view.clone()),
+            Self::PayloadClean(value) => OperationPreview::PayloadClean(value.view.clone()),
             Self::Clean(value) => OperationPreview::Clean(value.view.clone()),
             Self::Recovery(value) => OperationPreview::Recovery(value.view.clone()),
             Self::Build(value) => OperationPreview::Build(value.view.clone()),
@@ -665,6 +678,7 @@ pub enum ExecutionReceipt {
     ReleasePublication(Box<RetainedOutput<ReleasePublicationReceipt>>),
     Instance(Box<RetainedOutput<InstanceReceipt>>),
     CacheClean(Box<CacheCleanReceipt>),
+    PayloadClean(Box<RetainedOutput<PayloadCleanReceipt>>),
     Clean(Box<RetainedOutput<CleanReceipt>>),
     Recovery(Box<RetainedOutput<RecoveryReceipt>>),
     Build(Box<RetainedOutput<BuildReceipt>>),
@@ -675,6 +689,28 @@ pub enum ExecutionReceipt {
     Update(Box<RetainedOutput<UpdateReceipt>>),
     AdoptObserved(Box<RetainedOutput<AdoptObservedReceipt>>),
     Sync(Box<RetainedOutput<SyncReceipt>>),
+}
+impl ExecutionReceipt {
+    /// Publication and staging cleanup are independent observations for every
+    /// caller. Runtime/cache-only receipts have no file-publication result.
+    pub fn publication(&self) -> Option<&PublicationReceipt> {
+        match self {
+            Self::Subscription(r) => Some(&r.publication),
+            Self::ReleasePublication(r) => Some(&r.publication),
+            Self::Instance(r) => Some(&r.publication),
+            Self::Clean(r) => Some(&r.publication),
+            Self::PayloadClean(r) => Some(&r.publication),
+            Self::Recovery(r) => Some(&r.publication),
+            Self::Build(r) => Some(&r.publication),
+            Self::Import(r) | Self::Initialize(r) => Some(&r.publication),
+            Self::Remove(r) => Some(&r.publication),
+            Self::Add(r) => Some(&r.publication),
+            Self::Update(r) => Some(&r.publication),
+            Self::AdoptObserved(r) => Some(&r.publication),
+            Self::Sync(r) => Some(&r.publication),
+            Self::RuntimeRecovered(_) | Self::Launch(_) | Self::CacheClean(_) => None,
+        }
+    }
 }
 /// Accurate publication outcome: a failed preparation and a hot durable journal are distinct.
 pub enum ExecutionOutcome {
@@ -1141,6 +1177,13 @@ impl Engine {
                         scope,
                     )
                     .await
+                }
+                PreparedKind::PayloadClean(_) => {
+                    let prepared = data.map(|kind| match kind {
+                        PreparedKind::PayloadClean(value) => *value,
+                        _ => unreachable!(),
+                    });
+                    payload_cleanup::run(prepared, config, scope).await
                 }
                 PreparedKind::Clean(_) => {
                     let prepared = data.map(|kind| match kind {

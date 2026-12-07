@@ -324,7 +324,15 @@ impl ProviderCatalog {
                                     limits.selection.catalog,
                                     budget,
                                 )
-                                .await?;
+                                .await
+                                .map_err(|error| {
+                                    super::problem::required_lookup_error(
+                                        error,
+                                        &from,
+                                        &dependency,
+                                        &request,
+                                    )
+                                })?;
                             budget = next;
                             value
                         }
@@ -336,7 +344,15 @@ impl ProviderCatalog {
                                     limits.selection.catalog,
                                     budget,
                                 )
-                                .await?;
+                                .await
+                                .map_err(|error| {
+                                    super::problem::required_lookup_error(
+                                        error,
+                                        &from,
+                                        &dependency,
+                                        &request,
+                                    )
+                                })?;
                             budget = next;
                             value
                         }
@@ -351,7 +367,15 @@ impl ProviderCatalog {
                                         limits.selection.catalog,
                                         budget,
                                     )
-                                    .await?;
+                                    .await
+                                    .map_err(|error| {
+                                        super::problem::required_lookup_error(
+                                            error,
+                                            &from,
+                                            &dependency,
+                                            &request,
+                                        )
+                                    })?;
                                 budget = next;
                                 if revalidate_libraries
                                     && matches!(
@@ -375,7 +399,15 @@ impl ProviderCatalog {
                                             limits.selection,
                                             budget,
                                         )
-                                        .await?;
+                                        .await
+                                        .map_err(|error| {
+                                            super::problem::required_lookup_error(
+                                                error,
+                                                &from,
+                                                &dependency,
+                                                &request,
+                                            )
+                                        })?;
                                     budget = next;
                                     replacement.map(|selected| selected.resolution)
                                 } else {
@@ -389,7 +421,15 @@ impl ProviderCatalog {
                                         limits.selection.catalog,
                                         budget,
                                     )
-                                    .await?;
+                                    .await
+                                    .map_err(|error| {
+                                        super::problem::required_lookup_error(
+                                            error,
+                                            &from,
+                                            &dependency,
+                                            &request,
+                                        )
+                                    })?;
                                 budget = next;
                                 let Some(kind) =
                                     choose_kind(project_record.kinds.as_slice(), parent_kind)
@@ -415,7 +455,15 @@ impl ProviderCatalog {
                                         limits.selection,
                                         budget,
                                     )
-                                    .await?;
+                                    .await
+                                    .map_err(|error| {
+                                        super::problem::required_lookup_error(
+                                            error,
+                                            &from,
+                                            &dependency,
+                                            &request,
+                                        )
+                                    })?;
                                 budget = next;
                                 value.map(|selected| selected.resolution)
                             }

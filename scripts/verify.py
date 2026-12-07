@@ -410,9 +410,39 @@ def run_schema(args, attempt, environment):
     return 0 if record["status"] == "PASS" else 2 if record["status"] == "BLOCKED" else 1
 
 
+def run_specifications(attempt, environment):
+    from verification.specifications import check
+    record = dict(schema=1, kind="specification-run", qualification=False, status="NOT_RUN",
+                  created_at=datetime.now(timezone.utc).isoformat())
+    print(f"Specification verification attempt: {attempt}", flush=True)
+    try:
+        record["source_revision"] = checked(["git", "rev-parse", "HEAD"], attempt, "revision", environment).strip()
+        snapshot = source_snapshot(attempt, environment)
+        write_json(attempt / "source-snapshot.json", snapshot)
+        record["source_snapshot_sha256"] = sha256(attempt / "source-snapshot.json")
+        names = ["scripts/verify.py", "scripts/verification/specifications.py",
+                 "scripts/verification/publication_specification.py",
+                 "scripts/verification/storage_budget_specification.py",
+                 "scripts/verification/association_specification.py",
+                 "scripts/verification/dependency_specification.py", "scripts/setup-spec-tools.py"]
+        names.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "spec").rglob("*") if path.is_file())
+        record["inputs"] = {name: sha256(ROOT / name) for name in sorted(names)}
+        record.update(check(ROOT, attempt, environment, checked, sha256))
+        if source_snapshot(attempt, environment) != snapshot:
+            raise RuntimeError("Source changed during specification verification")
+        record["status"] = "PASS"
+    except (OSError, ValueError, RuntimeError, KeyError, KeyboardInterrupt, Blocked) as error:
+        record.update(status="FAIL", reason=str(error) or "Specification verification interrupted")
+    write_json(attempt / "receipt.json", record)
+    print(f"{record['status']}: {attempt / 'receipt.json'}", flush=True)
+    if record.get("reason"):
+        print(record["reason"], file=sys.stderr)
+    return 0 if record["status"] == "PASS" else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suites", nargs="+", choices=[*SUITES, "python", "doctest", "schema"])
+    parser.add_argument("suites", nargs="+", choices=[*SUITES, "python", "doctest", "schema", "specifications"])
     parser.add_argument("--binary", help="Absolute path to an independently built product")
     parser.add_argument("--sha256")
     parser.add_argument("--version")
@@ -426,6 +456,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if len(set(args.suites)) != len(args.suites):
         parser.error("A suite may be selected only once per attempt")
+    if "specifications" in args.suites and (args.suites != ["specifications"] or any((args.binary, args.sha256,
+            args.version, args.target, args.product_features, args.product_profile)) or args.test_features != "all"):
+        parser.error("Specifications run separately without product or test-feature options")
     if "python" in args.suites and (args.suites != ["python"] or any((args.binary, args.sha256,
             args.version, args.target, args.product_features, args.product_profile)) or args.test_features != "all"):
         parser.error("Python is an independent tooling run; select it separately without product options")
@@ -441,6 +474,8 @@ def main(argv=None):
     attempt.mkdir(mode=0o700)
     environment = {key: value for key, value in os.environ.items() if not key.startswith("NEXTEST_")}
     environment.update(CARGO_TERM_COLOR="never", NO_COLOR="1")
+    if args.suites == ["specifications"]:
+        return run_specifications(attempt, environment)
     if args.suites == ["python"]:
         return run_python(attempt, environment)
     if args.suites == ["doctest"]:

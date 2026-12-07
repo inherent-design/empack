@@ -18,6 +18,172 @@ use crate::{
 use clap::Parser;
 use std::{collections::BTreeMap, fs};
 
+#[tokio::test]
+async fn scoped_service_failure_survives_worker_retirement_failure() {
+    let request = ResourceRequest {
+        jobs: 1,
+        ..Default::default()
+    };
+    let governor = ResourceGovernor::new(request);
+    let error = scoped::<(), _, _>(
+        &MockCommandSession::new(),
+        governor.clone(),
+        move |scope| async move {
+            drop(scope.spawn(request, ResourceRequest::default(), |_| async {
+                panic!("service retirement fixture");
+            })?);
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied).into())
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+    assert!(
+        error.chain().any(|cause| {
+            cause
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|cause| cause.kind() == std::io::ErrorKind::PermissionDenied)
+        }),
+        "{error:#}"
+    );
+    let diagnostic = error
+        .downcast_ref::<crate::engine::diagnostics::Diagnostic>()
+        .unwrap();
+    assert_eq!(
+        error
+            .downcast_ref::<RetainedRuntimeFacts<()>>()
+            .unwrap()
+            .0
+            .retirement_failures(),
+        &[RuntimeError::Panicked]
+    );
+    let wire = serde_json::to_value(diagnostic).unwrap();
+    assert_eq!(
+        wire["runtime_failures"],
+        serde_json::json!([{"phase":"retirement", "code":"panicked"}])
+    );
+    assert_eq!(
+        crate::application::classify_error(&error),
+        crate::application::EmpackExitCode::General
+    );
+}
+
+#[tokio::test]
+async fn scoped_service_returned_value_and_native_effect_survive_retirement_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let selected = root.path().join("selected");
+    let neighbor = root.path().join("neighbor");
+    fs::write(&selected, b"selected").unwrap();
+    fs::write(&neighbor, b"retain neighbor").unwrap();
+    let value = std::sync::Arc::new(7u8);
+    let retained = std::sync::Arc::downgrade(&value);
+    let request = ResourceRequest {
+        jobs: 1,
+        ..Default::default()
+    };
+    let governor = ResourceGovernor::new(request);
+    let removed = selected.clone();
+    let error = match scoped(
+        &MockCommandSession::new(),
+        governor.clone(),
+        move |scope| async move {
+            fs::remove_file(removed)?;
+            drop(scope.spawn(request, ResourceRequest::default(), |_| async {
+                panic!("secondary retirement failure")
+            })?);
+            Ok(value)
+        },
+    )
+    .await
+    {
+        Ok(_) => panic!("a worker fault cannot become service success"),
+        Err(error) => error,
+    };
+    assert!(!selected.exists());
+    assert_eq!(fs::read(neighbor).unwrap(), b"retain neighbor");
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+    assert_eq!(retained.upgrade().as_deref(), Some(&7));
+    let typed = error
+        .downcast_ref::<RetainedServiceResult<std::sync::Arc<u8>>>()
+        .unwrap();
+    assert_eq!(**typed._value.lock().unwrap(), 7);
+    assert!(crate::application::diagnostics::message(&error).contains("returned a result"));
+    assert_eq!(
+        crate::application::classify_error(&error),
+        crate::application::EmpackExitCode::General
+    );
+    drop(error);
+    assert!(retained.upgrade().is_none());
+}
+
+#[tokio::test]
+async fn reported_compound_execution_retains_original_cause_and_worker_faults() {
+    use crate::engine::{diagnostics::*, runtime::OperationRuntime};
+    for interrupted in [false, true] {
+        let request = ResourceRequest {
+            jobs: 1,
+            ..Default::default()
+        };
+        let governor = ResourceGovernor::new(request);
+        let runtime = OperationRuntime::new(governor.clone(), 1);
+        let mut handle = runtime
+            .start(move |scope| async move {
+                drop(scope.spawn(request, ResourceRequest::default(), |_| async {
+                    panic!("execution retirement failure")
+                })?);
+                Ok(if interrupted {
+                    ExecutionOutcome::InterruptedBeforePublication
+                } else {
+                    ExecutionOutcome::FailedBeforePublication(
+                        std::io::Error::from(std::io::ErrorKind::PermissionDenied).into(),
+                    )
+                })
+            })
+            .unwrap();
+        let outcome = handle.wait().await;
+        assert!(matches!(
+            &*outcome,
+            OperationOutcome::Failed(RuntimeError::Panicked)
+        ));
+        let error = retained_failure_with_details(
+            outcome,
+            handle.terminal_details(),
+            "Recorded outcome; retirement failed".into(),
+        );
+        assert!(runtime.release_completed(handle.id()));
+        drop(handle);
+        let diagnostic = error.downcast_ref::<Diagnostic>().unwrap();
+        assert_eq!(
+            error
+                .downcast_ref::<RetainedRuntimeFacts<ExecutionOutcome>>()
+                .unwrap()
+                .0
+                .retirement_failures(),
+            &[RuntimeError::Panicked]
+        );
+        assert_eq!(diagnostic.recovery, RecoveryClassification::NotPublished);
+        assert_eq!(
+            diagnostic.runtime_failures,
+            vec![RuntimeFailure {
+                phase: RuntimeFailurePhase::Retirement,
+                code: "panicked".into()
+            }]
+        );
+        assert_eq!(
+            crate::application::classify_error(&error),
+            crate::application::EmpackExitCode::General
+        );
+        if !interrupted {
+            assert!(error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+            }));
+        }
+        assert_eq!(governor.status().reserved, ResourceRequest::default());
+    }
+}
+
 #[test]
 fn recovery_parsing_and_state_selection_have_one_invocation_root() {
     let cli = Cli::try_parse_from([

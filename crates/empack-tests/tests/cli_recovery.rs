@@ -102,6 +102,8 @@ impl Fixture {
                     .assert()
                     .code(86);
                 driver.verify();
+            } else if kind == "settled" {
+                fixture.crash_at(driver, false, "Committed");
             } else {
                 fixture.crash(driver, false);
                 if kind == "restoring" {
@@ -113,6 +115,10 @@ impl Fixture {
     }
 
     fn crash(&self, driver: &Driver, restore: bool) {
+        self.crash_at(driver, restore, "TargetChanged");
+    }
+
+    fn crash_at(&self, driver: &Driver, restore: bool, point: &str) {
         let mut command = driver.command(&self.invocation);
         command
             .args([
@@ -122,7 +128,7 @@ impl Fixture {
             ])
             .env("EMPACK_PUBLICATION_CRASH_PROJECT", &self.project)
             .env("EMPACK_PUBLICATION_CRASH_STATE", &self.state)
-            .env("EMPACK_PUBLICATION_CRASH_POINT", "TargetChanged")
+            .env("EMPACK_PUBLICATION_CRASH_POINT", point)
             .env("EMPACK_PUBLICATION_CRASH_OCCURRENCE", "1");
         if restore {
             command.env("EMPACK_PUBLICATION_RESTORE", "1");
@@ -445,6 +451,63 @@ fn cli_recovery_commands_bind_the_reported_context_and_available_actions() {
 }
 
 #[test]
+fn cli_restore_preparation_refuses_needed_invalid_images_before_approval() {
+    let driver = Driver::from_inventory();
+    let program = installed_program();
+    for missing in [false, true] {
+        let fixture = Fixture::new("publication", &driver, program.path());
+        let images = fixture
+            .observe()
+            .files
+            .into_keys()
+            .filter(|path| path.file_name().is_some_and(|name| name == "before-0"))
+            .collect::<Vec<_>>();
+        assert_eq!(images.len(), 1);
+        let image = fixture._root.path().join(&images[0]);
+        if missing {
+            fs::remove_file(&image).unwrap();
+        } else {
+            fs::write(&image, b"corrupted!").unwrap();
+        }
+        let report = fixture.inspect();
+        let operation = report
+            .split_once("Interrupted operation: ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap();
+        let before = fixture.observe();
+        for flags in [vec![], vec!["--dry-run"], vec!["--yes"]] {
+            let mut command = fixture.command();
+            command
+                .args(flags)
+                .args(["recover", "restore", "--operation", operation]);
+            let output = command.assert().code(1).get_output().clone();
+            let error = String::from_utf8(output.stderr).unwrap();
+            assert!(
+                error.contains("before-image") && error.contains("before-0"),
+                "{error}"
+            );
+            assert!(
+                error.contains(operation) && error.contains("empack.yml"),
+                "{error}"
+            );
+            assert!(
+                !error.contains("Noninteractive execution requires --yes"),
+                "{error}"
+            );
+            assert_eq!(
+                fixture.observe(),
+                before,
+                "Invalid recovery preparation changed bytes, portable attributes, or directory membership"
+            );
+        }
+    }
+    driver.verify();
+}
+
+#[test]
 fn cli_cleanup_crash_recovers_exact_artifacts_and_preserves_other_scopes() {
     let driver = Driver::native_fixture("engine::api::cleanup::tests::cleanup_crash_child");
     let program = installed_program();
@@ -557,4 +620,57 @@ fn cli_recovery_decline_and_prompt_interrupt_preserve_pending_work() {
     assert!(fixture.inspect().contains(operation));
     fixture.command().arg("--yes").args(args).assert().success();
     fixture.completed("publication", "finish");
+}
+
+#[test]
+fn cli_settled_image_cleanup_requires_approval_and_keeps_operation_receipts() {
+    let driver = Driver::from_inventory();
+    let program = installed_program();
+    let fixture = Fixture::new("settled", &driver, program.path());
+    fs::create_dir_all(fixture.project.join("world")).unwrap();
+    fs::write(fixture.project.join("world/level.dat"), b"keep world bytes").unwrap();
+    approval::preserve_without_approval(
+        &fixture.invocation,
+        &fixture.project,
+        &fixture.state,
+        &["clean", "recovery"],
+        "Apply this cleanup plan",
+    );
+    let before = fixture.observe();
+    let project = snapshot(&fixture.project);
+    let journals: BTreeMap<_, _> = before
+        .files
+        .iter()
+        .filter(|(path, _)| path.file_name().is_some_and(|name| name == "journal.json"))
+        .map(|(path, bytes)| (path.clone(), bytes.clone()))
+        .collect();
+    assert_eq!(journals.len(), 1);
+    fixture
+        .command()
+        .args(["clean", "recovery", "--yes"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Retired 3 recovery images"));
+    let after = fixture.observe();
+    assert!(after.files.len() < before.files.len());
+    assert_eq!(snapshot(&fixture.project), project);
+    for (path, bytes) in journals {
+        assert_eq!(after.files[&path], bytes);
+    }
+    fixture
+        .command()
+        .args(["clean", "recovery", "--yes"])
+        .assert()
+        .success();
+    assert_eq!(fixture.observe(), after);
+
+    let active = Fixture::new("publication", &driver, program.path());
+    let before = active.observe();
+    active
+        .command()
+        .args(["clean", "recovery", "--yes"])
+        .assert()
+        .code(1)
+        .stderr(predicates::str::contains("Active recovery data"));
+    assert_eq!(active.observe(), before);
 }

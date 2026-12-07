@@ -116,9 +116,10 @@ fn prepare_local(
             maximum_bytes: envelope.len() as u64,
         },
     };
+    let payload = channel.encode()?;
     let bytes = trust::sign(
         EnvelopeKind::Channel,
-        &channel.encode()?,
+        &payload,
         &request.keys.iter().collect::<Vec<_>>(),
     )?;
     trust.channel(&bytes, &request.channel, &version()?, None)?;
@@ -186,12 +187,26 @@ fn prepare_local(
             }
         }
         let previous_trust = PublisherTrust::enroll(channel.pack.clone(), base.as_str(), keys)?;
-        let prior = previous_trust.previous_channel(&previous, &channel.channel)?;
-        ensure!(
-            channel.sequence > prior.sequence
-                || (channel.sequence == prior.sequence && channel == prior),
-            "Channel sequence must advance; an existing sequence cannot select different metadata"
-        );
+        let (prior, prior_payload) =
+            previous_trust.previous_channel(&previous, &channel.channel)?;
+        if !(channel.sequence > prior.sequence
+            || (channel.sequence == prior.sequence && release::hash(&payload) == prior_payload))
+        {
+            use crate::engine::diagnostics::*;
+            let mut diagnostic = Diagnostic::new(
+                DiagnosticCode::PublicationConflict,
+                DiagnosticPhase::Publication,
+            );
+            diagnostic.object = Some(format!("channel {}", channel.channel));
+            diagnostic.expected = Some(format!(
+                "sequence above {}, or identical authenticated payload at that sequence",
+                prior.sequence
+            ));
+            diagnostic.observed = Some(format!("requested sequence {}", channel.sequence));
+            return Err(anyhow::anyhow!(
+                "Channel sequence must advance; an existing sequence cannot select different authenticated payload bytes. Use a higher sequence for changed payloads, including a different encoding of the same document"
+            ).context(diagnostic));
+        }
     }
     let observed = verification::observed_artifacts_for(&snapshot, [destination.clone()])?;
     let desired = BTreeMap::from([(

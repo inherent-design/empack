@@ -497,9 +497,13 @@ async fn initialize_with_engine(
             anyhow::bail!("Unexpected initialization receipt");
         };
         Ok(format!(
-            "Initialized {}: {} managed files",
+            "Initialized {}: {}",
             receipt.project.intent().metadata.name,
-            receipt.publication.changed_files
+            counted(
+                receipt.publication.changed_files,
+                "file change",
+                "file changes"
+            )
         ))
     })
     .await

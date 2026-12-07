@@ -490,10 +490,184 @@ async fn transport_classifies_failures_and_never_follows_a_redirect_with_credent
             _ => false,
         });
         assert!(!format!("{error:#}").contains("secret"));
+        if status == 404 {
+            assert!(
+                format!("{error:#}").contains("curseforge:394468@456"),
+                "{error:#}"
+            );
+            assert!(matches!(
+                error.downcast_ref::<CatalogRequest>(),
+                Some(CatalogRequest::Project(_))
+            ));
+        }
         assert_eq!(governor.status().reserved, ResourceRequest::default());
         response.assert_async().await;
     }
     no_redirect.assert_async().await;
+}
+
+#[tokio::test]
+async fn catalog_failure_retains_exact_identity_record_and_safe_structured_facts() {
+    use crate::engine::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+    for provider in [ProviderKind::Modrinth, ProviderKind::CurseForge] {
+        for missing_project in [true, false] {
+            let mut server = mockito::Server::new_async().await;
+            let (project_path, selection_path, project_body, label) = match provider {
+                ProviderKind::Modrinth => (
+                    "/project/AANobbMI",
+                    "/version/abcdefgh",
+                    mr_project(),
+                    "modrinth:AANobbMI@abcdefgh",
+                ),
+                ProviderKind::CurseForge => (
+                    "/mods/394468",
+                    "/mods/394468/files/456",
+                    cf_project(),
+                    "curseforge:394468@456",
+                ),
+            };
+            let project = server
+                .mock("GET", project_path)
+                .with_status(if missing_project { 404 } else { 200 })
+                .with_body(if missing_project {
+                    b"fixture-secret".to_vec()
+                } else {
+                    bytes(&project_body)
+                })
+                .expect(2)
+                .create_async()
+                .await;
+            let selection = server
+                .mock("GET", selection_path)
+                .with_status(404)
+                .with_body("fixture-secret")
+                .expect(if missing_project { 0 } else { 2 })
+                .create_async()
+                .await;
+            // A repeated request must keep its exact failure identity and release resources.
+            for _ in 0..2 {
+                let (result, governor) =
+                    resolve(catalog(&server.url()), pin(provider), limits()).await;
+                let cause = error(&result);
+                assert!(matches!(
+                    cause.downcast_ref::<CatalogError>(),
+                    Some(CatalogError::NotFound)
+                ));
+                assert_eq!(
+                    matches!(
+                        cause.downcast_ref::<CatalogRequest>(),
+                        Some(CatalogRequest::Project(_))
+                    ),
+                    missing_project
+                );
+                let diagnostic = Diagnostic::from_error(cause, DiagnosticPhase::Preparation);
+                assert_eq!(diagnostic.code, DiagnosticCode::AcquisitionFailed);
+                assert_eq!(diagnostic.phase, DiagnosticPhase::Acquisition);
+                assert_eq!(diagnostic.object.as_deref(), Some(label));
+                assert_eq!(diagnostic.observed.as_deref(), Some("not-found"));
+                assert_eq!(
+                    diagnostic.expected.as_deref(),
+                    Some(if missing_project {
+                        "provider project metadata"
+                    } else {
+                        "provider selection metadata"
+                    })
+                );
+                let json = serde_json::to_string(&diagnostic).unwrap();
+                let text = format!("{cause:#}; {diagnostic}");
+                for rendered in [json, text] {
+                    assert!(rendered.contains(label), "{rendered}");
+                    assert!(
+                        !rendered.contains("fixture-secret") && !rendered.contains(&server.url()),
+                        "{rendered}"
+                    );
+                }
+                assert_eq!(governor.status().reserved, ResourceRequest::default());
+            }
+            project.assert_async().await;
+            selection.assert_async().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn catalog_selector_and_ownerless_failures_do_not_invent_project_identity() {
+    use crate::engine::diagnostics::{Diagnostic, DiagnosticPhase};
+    for provider in [ProviderKind::Modrinth, ProviderKind::CurseForge] {
+        for ownerless in [false, true] {
+            let mut server = mockito::Server::new_async().await;
+            let (method, path, label) = match (provider, ownerless) {
+                (ProviderKind::Modrinth, false) => ("GET", "/project/sodium", "modrinth:sodium"),
+                (ProviderKind::CurseForge, false) => ("GET", "/mods/search", "curseforge:sodium"),
+                (ProviderKind::Modrinth, true) => {
+                    ("GET", "/version/abcdefgh", "modrinth:selection@abcdefgh")
+                }
+                (ProviderKind::CurseForge, true) => {
+                    ("POST", "/mods/files", "curseforge:selection@456")
+                }
+            };
+            let response = server
+                .mock(method, path)
+                .match_query(mockito::Matcher::Any)
+                .with_status(404)
+                .with_body("fixture-secret")
+                .expect(1)
+                .create_async()
+                .await;
+            let catalog = catalog(&server.url());
+            let governor = governor();
+            let runtime = OperationRuntime::new(governor.clone(), 2);
+            let mut handle = runtime
+                .start(move |mut scope| async move {
+                    let result = if ownerless {
+                        catalog
+                            .resolve_pin(&mut scope, pin(provider).selection, limits())
+                            .await
+                            .map(|_| ())
+                    } else {
+                        catalog
+                            .resolve_selector(
+                                &mut scope,
+                                ProjectSelector::slug(provider, "sodium").unwrap(),
+                                limits(),
+                            )
+                            .await
+                            .map(|_| ())
+                    };
+                    Ok(result)
+                })
+                .unwrap();
+            let outcome = handle.wait().await;
+            let OperationOutcome::Completed(Err(cause)) = &*outcome else {
+                panic!("Expected controlled lookup refusal");
+            };
+            assert!(matches!(
+                cause.downcast_ref::<CatalogError>(),
+                Some(CatalogError::NotFound)
+            ));
+            let request = cause.downcast_ref::<CatalogRequest>().unwrap();
+            assert_eq!(
+                matches!(request, CatalogRequest::UnownedSelection(_)),
+                ownerless
+            );
+            let diagnostic = Diagnostic::from_error(cause, DiagnosticPhase::Preparation);
+            assert_eq!(diagnostic.object.as_deref(), Some(label));
+            assert_eq!(diagnostic.observed.as_deref(), Some("not-found"));
+            assert_eq!(
+                diagnostic.expected.as_deref(),
+                Some(if ownerless {
+                    "provider selection metadata"
+                } else {
+                    "provider project metadata"
+                })
+            );
+            assert!(!format!("{cause:#} {diagnostic}").contains("fixture-secret"));
+            runtime.release_completed(handle.id());
+            runtime.shutdown().await;
+            assert_eq!(governor.status().reserved, ResourceRequest::default());
+            response.assert_async().await;
+        }
+    }
 }
 #[tokio::test]
 async fn response_and_total_limits_apply_to_chunked_bodies_before_parsing() {

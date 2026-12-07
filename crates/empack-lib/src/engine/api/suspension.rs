@@ -378,17 +378,25 @@ async fn suspend(
         recipe: record::SavedRecipe::from(&build.request),
         files: vec![],
     };
-    let save_guard =
-        crate::engine::retained_cleanup::begin_save(scope, config.state_root.clone()).await?;
+    let save_guard = crate::engine::retained_cleanup::begin_bounded_save(
+        scope,
+        config.state_root.clone(),
+        crate::engine::retained_cleanup::budget::Purpose::SavedBuild,
+        retained_bytes,
+        build.acquisition.acquired.locked.len(),
+    )
+    .await?;
+    let store_hold = save_guard.hold();
     let state = config.state_root.clone();
     let work = scope.spawn_blocking(
         record_resources(0)?,
         ResourceRequest::default(),
         move |cancel| {
             cancel.check()?;
-            FileContentStore::open(
+            FileContentStore::open_retaining(
                 &state.join("pending-content"),
                 ContentStoreLimits::default(),
+                store_hold,
             )
         },
     )?;
@@ -411,18 +419,21 @@ async fn suspend(
         content_store.publish_verified(scope, file.content).await?;
     }
     let retained_files = record.files.len();
+    drop(content_store);
     let work = scope.spawn_blocking(
-        record_resources(0)?,
+        crate::engine::retained_cleanup::inventory_resources(record_resources(0)?),
         ResourceRequest::default(),
         move |cancel| {
-            let _save_guard = save_guard;
-            store::save(
+            let result = store::save_retaining(
                 &config.state_root,
                 &build.workspace,
                 &record,
                 saved,
                 &cancel,
-            )
+                save_guard.hold(),
+            )?;
+            save_guard.finish()?;
+            Ok::<_, anyhow::Error>(result)
         },
     )?;
     let ((replaced, name, content), _) =

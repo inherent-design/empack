@@ -1,6 +1,228 @@
 use super::*;
 
 #[test]
+#[ignore = "subprocess fixture; the parent supplies owned roots and a fail-stop point"]
+fn association_initialization_crash_worker() {
+    let project = std::env::var_os("EMPACK_TEST_ROOT_ASSOCIATION_PROJECT")
+        .expect("Owned test project required");
+    let state =
+        std::env::var_os("EMPACK_TEST_ROOT_ASSOCIATION_STATE").expect("Owned test state required");
+    let root = ProjectReadRoot::open(Path::new(&project)).unwrap();
+    let publisher = Publisher::open(Path::new(&state)).unwrap();
+    let result = publisher.retain_root_association(&root);
+    if std::env::var("EMPACK_TEST_ROOT_ASSOCIATION_POINT").as_deref() == Ok("locked") {
+        let error = result.expect_err("A live publication owner must exclude another process");
+        assert!(
+            matches!(
+                error.downcast_ref::<std::fs::TryLockError>(),
+                Some(std::fs::TryLockError::WouldBlock)
+            ),
+            "{error:#}"
+        );
+        println!("root-association-lock-was-busy");
+        return;
+    }
+    result.unwrap();
+    panic!("Selected root-association fail-stop point did not execute");
+}
+
+#[test]
+fn actual_association_initialization_process_exits_allow_safe_retry() {
+    for point in ["allocated", "written", "synced", "published"] {
+        let project = tempfile::tempdir().unwrap();
+        fixture(project.path());
+        let before = crate::test_support::file_bytes(project.path());
+        let state = tempfile::tempdir().unwrap();
+        let state = state.path().join("private");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "engine::publication::tests::root_state::association_initialization_crash_worker",
+                "--nocapture",
+            ])
+            .env("EMPACK_TEST_ROOT_ASSOCIATION_PROJECT", project.path())
+            .env("EMPACK_TEST_ROOT_ASSOCIATION_STATE", &state)
+            .env("EMPACK_TEST_ROOT_ASSOCIATION_POINT", point)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(86), "{point} did not execute");
+        let root = ProjectReadRoot::open(project.path()).unwrap();
+        let publisher = Publisher::open(&state).unwrap();
+        let interrupted = crate::test_support::file_bytes(&state);
+        publisher
+            .retain_root_association(&root)
+            .unwrap_or_else(|error| {
+                panic!("Retry after actual initializer exit at {point} refused: {error:#}")
+            });
+        let directory = publisher.find_project_state(&root).unwrap().unwrap();
+        let marker = directory.read("root-identity.json").unwrap();
+        publisher.retain_root_association(&root).unwrap();
+        assert_eq!(directory.read("root-identity.json").unwrap(), marker);
+        assert_eq!(crate::test_support::file_bytes(project.path()), before);
+        let after = crate::test_support::file_bytes(&state);
+        for (name, bytes) in interrupted {
+            if name
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(".empack-candidate-"))
+            {
+                assert_eq!(
+                    after.get(&name),
+                    Some(&bytes),
+                    "Unknown partial initialization metadata must remain retained"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn only_empty_actual_control_files_admit_unassociated_initialization() {
+    for (name, bytes, allowed) in [
+        ("operation.lock", b"".as_slice(), true),
+        (
+            "operation.lock",
+            b"unknown retained bytes".as_slice(),
+            false,
+        ),
+        ("state.lock", b"".as_slice(), false),
+        ("journal.json", b"{}".as_slice(), false),
+        ("runtime.json", b"{}".as_slice(), false),
+        ("unknown", b"".as_slice(), false),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        fixture(project.path());
+        let host = tempfile::tempdir().unwrap();
+        let publisher = Publisher::open(&host.path().join("private")).unwrap();
+        let root = ProjectReadRoot::open(project.path()).unwrap();
+        let key = root_key(&root).unwrap();
+        publisher.host.create_dir(&key).unwrap();
+        let state = publisher.host.open_dir_nofollow(&key).unwrap();
+        private_directory(&state).unwrap();
+        state.write(name, bytes).unwrap();
+        let original = native::identity(&native::open_file(&state, name).unwrap()).unwrap();
+        let result = publisher.retain_root_association(&root);
+        assert_eq!(result.is_ok(), allowed, "{name}: {result:?}");
+        assert_eq!(state.read(name).unwrap(), bytes);
+        assert_eq!(
+            native::identity(&native::open_file(&state, name).unwrap()).unwrap(),
+            original
+        );
+        assert_eq!(state.exists("root-identity.json"), allowed);
+    }
+}
+
+#[test]
+fn initializer_respects_the_existing_publication_lock_and_rechecks_unknown_members() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let key = root_key(&root).unwrap();
+    publisher.host.create_dir(&key).unwrap();
+    let state = publisher.host.open_dir_nofollow(&key).unwrap();
+    private_directory(&state).unwrap();
+    let owned = lock(&state).unwrap();
+    assert!(publisher.retain_root_association(&root).is_err());
+    assert!(!state.exists("root-identity.json"));
+    drop(owned);
+    state
+        .write("journal.json", b"unknown retained recovery")
+        .unwrap();
+    // Exercise the writer boundary directly, without depending on the earlier lookup.
+    assert!(publisher.associate_project_state(&state, &root).is_err());
+    assert!(!state.exists("root-identity.json"));
+    assert_eq!(
+        state.read("journal.json").unwrap(),
+        b"unknown retained recovery"
+    );
+}
+
+#[test]
+fn a_directory_named_like_an_initialization_lock_is_not_control_evidence() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let key = root_key(&root).unwrap();
+    publisher.host.create_dir(&key).unwrap();
+    let state = publisher.host.open_dir_nofollow(&key).unwrap();
+    private_directory(&state).unwrap();
+    state.create_dir("operation.lock").unwrap();
+    assert!(publisher.retain_root_association(&root).is_err());
+    assert!(state.symlink_metadata("operation.lock").unwrap().is_dir());
+    assert!(!state.exists("root-identity.json"));
+}
+
+#[test]
+fn another_process_cannot_initialize_until_the_publication_owner_retires() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let before = crate::test_support::file_bytes(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let state_path = host.path().join("private");
+    let publisher = Publisher::open(&state_path).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let key = root_key(&root).unwrap();
+    publisher.host.create_dir(&key).unwrap();
+    let state = publisher.host.open_dir_nofollow(&key).unwrap();
+    private_directory(&state).unwrap();
+    let owned = lock(&state).unwrap();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "engine::publication::tests::root_state::association_initialization_crash_worker",
+            "--nocapture",
+        ])
+        .env("EMPACK_TEST_ROOT_ASSOCIATION_PROJECT", project.path())
+        .env("EMPACK_TEST_ROOT_ASSOCIATION_STATE", &state_path)
+        .env("EMPACK_TEST_ROOT_ASSOCIATION_POINT", "locked")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("root-association-lock-was-busy"),
+        "The exact child fixture must execute; a zero-test success is not contention evidence"
+    );
+    assert!(!state.exists("root-identity.json"));
+    drop(owned);
+    publisher.retain_root_association(&root).unwrap();
+    let marker = state.read("root-identity.json").unwrap();
+    publisher.retain_root_association(&root).unwrap();
+    assert_eq!(state.read("root-identity.json").unwrap(), marker);
+    assert!(publisher.find_project_state(&root).unwrap().is_some());
+    assert_eq!(crate::test_support::file_bytes(project.path()), before);
+}
+
+#[test]
+fn unrelated_history_does_not_exhaust_exact_native_root_lookup() {
+    let project = tempfile::tempdir().unwrap();
+    fixture(project.path());
+    let host = tempfile::tempdir().unwrap();
+    let publisher = Publisher::open(&host.path().join("private")).unwrap();
+    let root = ProjectReadRoot::open(project.path()).unwrap();
+    let key = publisher.bound_root_key(&root).unwrap();
+    for index in 0..4097 {
+        publisher
+            .host
+            .write(format!("unrelated-history-{index}"), b"")
+            .unwrap();
+    }
+    assert_eq!(publisher.bound_root_key(&root).unwrap(), key);
+    assert!(publisher.find_project_state(&root).unwrap().is_none());
+    // A real association must still be found, with every unrelated entry kept.
+    publisher.retain_root_association(&root).unwrap();
+    assert_eq!(publisher.bound_root_key(&root).unwrap(), key);
+    assert!(publisher.find_project_state(&root).unwrap().is_some());
+    assert!(publisher.host.exists("unrelated-history-4096"));
+}
+
+#[test]
 fn native_root_associations_render_untrusted_paths_as_data() {
     let error = UnassociatedState {
         project: "/project 日本\nfalse heading".into(),

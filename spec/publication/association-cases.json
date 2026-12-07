@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "fresh-initialization",
+      "expected": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [
+        0
+      ],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "allocated-scratch-is-not-authority",
+      "expected": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [
+        1
+      ],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "written-scratch-is-not-authority",
+      "expected": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [
+        2
+      ],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "synced-scratch-is-not-authority",
+      "expected": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [
+        99,
+        65000
+      ],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "foreign-outside-scratch-does-not-rebind",
+      "expected": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": false,
+      "ready": true,
+      "id": "missing-owner",
+      "expected": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": true,
+      "ready": false,
+      "id": "incomplete-record",
+      "expected": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "saved": "absent",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": true,
+      "owned": true,
+      "ready": true,
+      "id": "unknown-unassociated-data",
+      "expected": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "saved": "valid",
+      "identity": 7,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": false,
+      "ready": false,
+      "id": "lost-publication-ack-readback",
+      "expected": [
+        true,
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "saved": "valid",
+      "identity": 8,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "foreign-canonical-record",
+      "expected": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "saved": "invalid",
+      "identity": 0,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": false,
+      "owned": true,
+      "ready": true,
+      "id": "invalid-canonical-record",
+      "expected": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "saved": "valid",
+      "identity": 7,
+      "expectedIdentity": 7,
+      "outside": [],
+      "unknown": true,
+      "owned": false,
+      "ready": false,
+      "id": "known-association-is-not-runtime-authority",
+      "expected": [
+        true,
+        false,
+        true,
+        true
+      ]
+    }
+  ]
+}

@@ -214,13 +214,14 @@ impl PublisherTrust {
             origin: self.origin.clone(),
         })
     }
-    /// Authenticate publisher state for sequence ordering only. This does not construct
-    /// an installation or update proof.
+    /// Authenticate publisher state for ordering and exact payload retries. Return the
+    /// decoded document and authenticated payload hash, not the outer envelope hash.
+    /// This does not construct an installation or update proof or check current-engine eligibility.
     pub(in crate::engine) fn previous_channel(
         &self,
         envelope: &[u8],
         name: &str,
-    ) -> Result<ChannelDocument> {
+    ) -> Result<(ChannelDocument, String)> {
         let payload = self.verify(EnvelopeKind::Channel, envelope)?;
         let channel = ChannelDocument::decode(&payload)?;
         ensure!(
@@ -231,7 +232,7 @@ impl PublisherTrust {
             https(&channel.release.url)?.origin().ascii_serialization() == self.origin,
             "Published channel has another origin"
         );
-        Ok(channel)
+        Ok((channel, hash(&payload)))
     }
     /// `floor` is durable subscription state, independently retained from installed releases.
     /// Returns a proposed floor; callers persist it before admitting update acquisition.

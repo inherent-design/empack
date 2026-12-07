@@ -1,7 +1,180 @@
-//! Safe provider-data diagnostics retain structural fields, never raw values.
+//! Provider diagnostics retain validated request identity and safe record fields.
 use super::CatalogError;
 use anyhow::Result;
 use serde::Serialize;
+
+/// Validated request inputs, distinct from untrusted provider response content.
+/// An exact selection remains named even if its preceding project request fails.
+#[derive(Debug, Clone)]
+pub enum CatalogRequest {
+    ProjectSelector(super::ProjectSelector),
+    Project(super::ResolvedPin),
+    AvailableVersions(super::ProviderProjectId),
+    Selection(super::ResolvedPin),
+    UnownedSelection(super::PinSelector),
+}
+impl CatalogRequest {
+    pub(in crate::engine) fn identity(&self) -> String {
+        use empack_core::{
+            identity::{PinSelector, ProviderProjectId},
+            model::ProviderKind,
+        };
+        let selected = |pin: &PinSelector| match pin {
+            PinSelector::ModrinthVersion(id) => id.to_string(),
+            PinSelector::CurseForgeFile(id) => id.to_string(),
+        };
+        match self {
+            Self::AvailableVersions(project) => {
+                Self::ProjectSelector(super::ProjectSelector::canonical(project.clone())).identity()
+            }
+            Self::ProjectSelector(selector) => format!(
+                "{}:{}",
+                match selector.provider() {
+                    ProviderKind::Modrinth => "modrinth",
+                    ProviderKind::CurseForge => "curseforge",
+                },
+                selector.value()
+            ),
+            Self::Project(pin) | Self::Selection(pin) => format!(
+                "{}:{}@{}",
+                match pin.project {
+                    ProviderProjectId::Modrinth(_) => "modrinth",
+                    ProviderProjectId::CurseForge(_) => "curseforge",
+                },
+                pin.project,
+                selected(&pin.selection)
+            ),
+            Self::UnownedSelection(pin) => format!(
+                "{}:selection@{}",
+                match pin {
+                    PinSelector::ModrinthVersion(_) => "modrinth",
+                    PinSelector::CurseForgeFile(_) => "curseforge",
+                },
+                selected(pin)
+            ),
+        }
+    }
+    pub(in crate::engine) fn record(&self) -> &'static str {
+        match self {
+            Self::ProjectSelector(_) | Self::Project(_) => "provider project metadata",
+            Self::Selection(_) | Self::UnownedSelection(_) => "provider selection metadata",
+            Self::AvailableVersions(_) => "provider available-version metadata",
+        }
+    }
+}
+impl std::fmt::Display for CatalogRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Could not read {} for {}",
+            self.record(),
+            self.identity()
+        )
+    }
+}
+impl std::error::Error for CatalogRequest {}
+
+/// Enrich a protective file-binding refusal without retaining provider leases or locators.
+pub(super) fn file_binding_error(
+    error: anyhow::Error,
+    key: &empack_core::model::DependencyKey,
+    pin: &super::ResolvedPin,
+    requested: &str,
+    literal: bool,
+    files: &[super::ProviderFile],
+) -> anyhow::Error {
+    use crate::engine::diagnostics::*;
+    let mut diagnostic = Diagnostic::from_error(&error, DiagnosticPhase::Preparation);
+    diagnostic.object = Some(format!(
+        "dependency {} ({})",
+        key.as_str(),
+        CatalogRequest::Selection(pin.clone()).identity()
+    ));
+    diagnostic.expected = Some(format!(
+        "{} {requested}; review file placement in empack.bindings.yml or empack.yml",
+        if literal {
+            "exact filename"
+        } else {
+            "file selector"
+        }
+    ));
+    let mut observed = files
+        .iter()
+        .take(8)
+        .map(|file| file.filename.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > 8 {
+        observed.push_str(&format!("; {} more files", files.len() - 8));
+    }
+    diagnostic.observed = Some(format!("available filenames: {observed}"));
+    error.context(diagnostic)
+}
+
+/// A failed required lookup retains its actual parent and attempted filters. The
+/// requested child is not thereby an acquired artifact or a selected project key.
+pub(super) fn required_lookup_error(
+    error: anyhow::Error,
+    parent: &super::ResolvedPin,
+    dependency: &super::ProviderDependency,
+    request: &super::ClosureRequest,
+) -> anyhow::Error {
+    use crate::engine::diagnostics::*;
+    use empack_core::model::LoaderKind;
+    let mut diagnostic = Diagnostic::from_error(&error, DiagnosticPhase::Preparation);
+    if matches!(
+        error.downcast_ref::<CatalogError>(),
+        Some(CatalogError::NoCompatibleSelection)
+    ) {
+        diagnostic.code = DiagnosticCode::DependencyResolutionRequired;
+    }
+    let child = dependency.project.as_ref().map(|project| {
+        CatalogRequest::ProjectSelector(super::ProjectSelector::canonical(project.clone()))
+            .identity()
+    });
+    let pin = dependency
+        .pin
+        .as_ref()
+        .map(|pin| CatalogRequest::UnownedSelection(pin.clone()).identity());
+    let child = child.into_iter().chain(pin).collect::<Vec<_>>().join(" / ");
+    let detail = diagnostic.object.take();
+    let mut object = format!(
+        "required {child} from {}",
+        CatalogRequest::Selection(parent.clone()).identity()
+    );
+    if let Some(detail) = detail {
+        object.push_str(&format!("; {detail}"));
+    }
+    diagnostic.object = Some(object);
+    let loader = match request.loader {
+        LoaderKind::Vanilla => "vanilla",
+        LoaderKind::Fabric => "fabric",
+        LoaderKind::Quilt => "quilt",
+        LoaderKind::Forge => "forge",
+        LoaderKind::NeoForge => "neoforge",
+    };
+    let games = request
+        .game_versions
+        .as_slice()
+        .iter()
+        .map(|game| game.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut expected = format!(
+        "Minecraft {games}; loader {loader}; releases {}",
+        request.releases.as_str()
+    );
+    if let Some(detail) = diagnostic.expected.take() {
+        expected.push_str(&format!("; {detail}"));
+    }
+    diagnostic.expected = Some(expected);
+    if diagnostic.observed.is_none() {
+        diagnostic.observed = error
+            .downcast_ref::<CatalogError>()
+            .map(|cause| cause.code().to_owned());
+    }
+    error.context(diagnostic)
+}
 
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "kebab-case")]
