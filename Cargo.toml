@@ -7,7 +7,7 @@ authors = ["inherent.design contributors"]
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/inherent-design/empack"
-description = "Modpack lifecycle manager for Minecraft with Modrinth and CurseForge support"
+description = "Create, export, and update Minecraft modpacks"
 version = "0.0.0-dev"
 
 [workspace.metadata.empack]

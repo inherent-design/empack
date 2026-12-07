@@ -2,8 +2,6 @@
 
 Extract the complete server archive before running its scripts. Keep the scripts beside `game/`; Minecraft configuration, logs and worlds live inside that directory. Install the Java version required by the pack. Scripts use `JAVA_HOME/bin/java` when `JAVA_HOME` is set, otherwise Java on `PATH`. Generated standalone entry points check the resolved admitted majors before starting the game. See [Java selection](design/java.md) for the recommendation, overrides and support limits.
 
-For a managed installation, `empack instance launch --server -- /path/to/java` uses the local program you select. A bare program name is resolved on `PATH`; `JAVA_HOME` selection belongs to the generated scripts. After approval, empack probes that executable's Java specification version and checks it against the completed release's Java policy before starting the server. Preview does not run the probe. A failed or incompatible probe stops the launch and reports the reason.
-
 ## Starting the server
 
 | Interface                          | Windows         | macOS and Linux  |
@@ -11,9 +9,9 @@ For a managed installation, `empack instance launch --server -- /path/to/java` u
 | Console, without the Minecraft GUI | `start.bat`     | `./start.sh`     |
 | Minecraft GUI                      | `start_gui.bat` | `./start_gui.sh` |
 
-The default scripts supply `nogui` to Minecraft. The GUI scripts omit that argument; a GUI still requires a desktop session and support from the selected server runtime. Both variants pass additional command-line arguments through to the server. For example, `./start.sh --port 25566` selects another port. These are server arguments, not JVM options.
+From the extracted directory, run the console script for your operating system. If Minecraft asks you to accept its EULA, read it and edit the generated `game/eula.txt` only if you agree, then start again. Empack never accepts the EULA for you. The server is ready when its log reports completed startup and accepts commands. Enter `stop` for a normal shutdown; a zero process exit alone does not prove startup succeeded.
 
-On the first run, Minecraft may stop until you review and accept its EULA in `game/eula.txt`. Empack never accepts the EULA for you.
+The default scripts supply `nogui` to Minecraft. The GUI scripts omit that argument; a GUI still requires a desktop session and support from the selected server runtime. Both variants pass additional command-line arguments through to the server. For example, `./start.sh --port 25566` selects another port. These are server arguments, not JVM options.
 
 ## JVM options
 
@@ -42,9 +40,11 @@ Run interactive launches in the foreground. Services can redirect all three cons
 
 ## Installation and updates
 
+For a managed installation, `empack instance launch --server -- /path/to/java` uses the local program you select. A bare program name is resolved on `PATH`; `JAVA_HOME` selection belongs to the generated scripts. After approval, empack probes that executable's Java specification version and checks it against the completed release's Java policy before starting the server. Preview does not run the probe. A failed or incompatible probe stops the launch and reports the reason.
+
 Bundled snapshots already include their pack and runtime files. Their `install_pack` script confirms that state; use a start script to launch Minecraft. Reference and empack-managed exports include `.empack-tools/empack-bootstrap.jar`. Their selected Java runs this bootstrap, which reuses or downloads the exact native empack engine without a global PATH installation. First acquisition needs network access; a matching local or cached engine works offline. Keep the tool directory with the extracted distribution. Both start variants prepare the exact release before launching and stop if preparation fails. Subscribed exports check their enrolled update channel before launch. See [engine selection and cache](design/bootstrap.md) for overrides and failure behavior, and the [encoding appendix](troubleshooting.md#bootstrap-encoding-appendix) for external Java argument limitations.
 
-See [publishing](publishing.md) for publisher enrollment and [instance commands](usage.md#native-release-example) for manual installation and updates.
+See [publishing](publishing.md) for publisher enrollment and [instance commands](instances.md#install-a-local-snapshot) for manual installation and updates.
 
 ## Windows console output
 

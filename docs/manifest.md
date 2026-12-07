@@ -1,4 +1,6 @@
-# Manifest
+# Manifest reference
+
+For an end-to-end task, start with [Pack authoring](authoring.md). This page owns source syntax, selection policy, pins, and build settings. `empack.yml` describes what you want; `empack.lock` records the exact selections Empack resolved.
 
 Edit `empack.yml` to describe your pack. Run `empack sync` to satisfy those requests, then build from the exact selections recorded in `empack.lock`.
 
@@ -37,13 +39,19 @@ build:
       format: tar.gz
 ```
 
-The example shows syntax, not a tested mod combination. Keep configuration files under `pack/`, side-specific files under `overrides/client/` or `overrides/server/`, and rendered files under `templates/`. Ordinary configuration does not need a dependency record.
+This is a syntax reference: supply the named local files and replace example projects before using it. For a complete first pack, use the [README walkthrough](../README.md#make-your-first-pack). Keep configuration files under `pack/`, side-specific files under `overrides/client/` or `overrides/server/`, and rendered files under `templates/`. Ordinary configuration does not need a dependency record.
+
+## Project identity and initialization
+
+Initialization establishes `pack.id` once. Initialization recommends Java from the selected runtime; `init --java MAJOR` overrides that preference within the admitted policy. A display name or version change preserves the pack ID. See the [manifest guide](manifest.md) for source-specific declarations and author-only projects.
+
+With explicit Minecraft and loader versions, initialization records those exact choices without consulting a catalog or running Java. Legacy Forge 1.7.10 loader versions may include the `-1.7.10` suffix; empack stores the canonical loader version. When a required version is omitted, initialization uses official catalog discovery. A chosen loader version is recorded in the lock without adding an authored pin. These steps do not prove that runtime downloads are available or that the server will start; build and launch verify their own requirements.
 
 ## Sources and pins
 
 A provider source accepts a readable exact selector or canonical ID. The lock keeps the resolved project identity. Sync retains valid selections; `update` deliberately selects newer eligible content. A renamed or reassigned provider slug does not silently change an existing project binding.
 
-Use `pin` to select a particular provider version or file ID:
+Within `dependencies`, a `pin` holds a particular provider version or file ID. This example is a dependency entry, not a complete manifest:
 
 ```yaml
 menu:
@@ -54,7 +62,7 @@ menu:
 
 `empack pin menu` records the current locked selection. `empack unpin menu` removes that restriction without selecting a newer file. Pinning removes a dependency's `releases` override because automatic preference does not apply to an exact pin. Unpinning uses the project preference unless you add an override again. Human version names are display labels, not dependency ranges.
 
-A local `path` is the source file, not its installed destination. `add` retains a file already inside the author checkout at that source path; an external file is copied into project storage to keep the declaration portable. World archive imports retain interpreted members as their own sources. Use `update KEY` to install a changed local source. `adopt KEY` records deliberate existing destination bytes; for a separate local source, those bytes must also match the source. Adoption does not install a missing or mismatched payload. A direct `url` normally requires expected content evidence:
+A local `path` is the source file, not its installed destination. `add` retains a file already inside the author checkout at that source path; an external file is copied into project storage to keep the declaration portable. World archive imports retain interpreted members as their own sources. Use `update KEY` to install a changed local source. `adopt KEY` records deliberate existing destination bytes; for a separate local source, those bytes must also match the source. Adoption does not install a missing or mismatched payload. A direct `url` normally requires expected content evidence. Add an entry like this under `dependencies`, replacing the address and digest with the file you intend to use:
 
 ```yaml
 textures:
@@ -64,7 +72,7 @@ textures:
   side: client
 ```
 
-When no independent digest is available, explicitly choose first-observed bytes:
+When no independent digest is available, an entry under `dependencies` can explicitly choose first-observed bytes:
 
 ```yaml
 custom:
@@ -77,6 +85,8 @@ custom:
 Optional `mirrors` must return the same asserted bytes. Hash mismatches stop the operation. A provider pin cannot constrain a local file or direct URL.
 
 ## Selection preferences
+
+This manifest fragment chooses the project preference and one dependency override:
 
 ```yaml
 dependency-policy:

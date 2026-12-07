@@ -81,18 +81,14 @@ pub struct AdoptionSourceArgs {
 /// empack CLI - Minecraft modpack management
 #[derive(Debug, Clone, Parser, Default)]
 #[command(name = "empack")]
-#[command(about = "Author, distribute and update Minecraft packs")]
+#[command(about = "Create, export, and update Minecraft modpacks")]
 #[command(after_help = "Start a pack: empack init my-pack
-Author changes: empack --workdir my-pack sync
 Export for a launcher: empack --workdir my-pack build modrinth
 
-Author commands use empack.yml and empack.lock.
-Instance commands manage a separate installed game directory.
-Author update checks dependency versions; instance update checks published pack releases.
-Both preview by default; add --apply to apply the selected changes.
-Neither command updates the empack executable. Use empack status to inspect a workspace.
-Use --dry-run before a command to preview changes.
-Run empack <command> --help for its options.")]
+Use --workdir to select a project or installation.
+update previews mod changes; instance update previews pack updates.
+Add --apply to apply them. Neither updates the empack executable.
+Use --dry-run to preview other changes, or <command> --help for options.")]
 #[command(version)]
 #[command(propagate_version = true)]
 pub struct Cli {
@@ -863,24 +859,24 @@ pub struct DoctorArgs {
 /// Available empack commands
 #[derive(Debug, Clone, Subcommand)]
 pub enum Commands {
-    /// Check current authoring, recorded relationships and applicable local content
+    /// Check project files, recorded dependencies, and local content
     Check(CheckArgs),
-    /// Inspect authoring intent and its exact lock without network access
+    /// Explain manifest settings and compare them with the lock
     Manifest {
         #[command(subcommand)]
         command: ManifestCommand,
     },
-    /// Pin current provider selections; remove per-dependency automatic preferences
+    /// Keep the current provider versions on future updates
     Pin {
         #[arg(required = true)]
         dependencies: Vec<String>,
     },
-    /// Remove provider pins while retaining the exact current selections
+    /// Allow future updates to choose another provider version
     Unpin {
         #[arg(required = true)]
         dependencies: Vec<String>,
     },
-    /// Inspect workspace metadata without network access or durable changes
+    /// Show the selected project, installation, or publisher
     Status {
         /// Select a context when a directory contains more than one workspace role
         #[arg(long, value_parser = ["author", "publisher", "instance"])]
@@ -889,17 +885,17 @@ pub enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Inspect, resume or discard saved build/import/sync/instance inputs
+    /// Inspect, resume, or discard work waiting for files
     Pending {
         #[command(subcommand)]
         command: PendingCommand,
     },
-    /// Sign and publish native releases for static HTTPS hosting
+    /// Create signed pack releases and channel files
     Release {
         #[command(subcommand)]
         command: ReleaseCommand,
     },
-    /// Manage exact releases in a separate installed game instance
+    /// Install, check, and update a distributed pack
     #[command(
         after_help = "Select an existing directory with empack --workdir INSTANCE instance <command>.
 Create an empty directory before the first installation.
@@ -912,26 +908,26 @@ Updates infer the installed side/layout; omit --apply to preview without saving 
         command: InstanceCommand,
     },
 
-    /// Inspect this binary and local tools; explicit Java/runtime options run a version probe
+    /// Show Empack and Java information; probe Java when requested
     Doctor(DoctorArgs),
 
     /// Create a project or import a modpack archive
     Init(InitArgs),
 
-    /// Reconcile installed content with recorded intent and exact selections
+    /// Apply authored changes while keeping valid locked versions
     Sync {
         /// Acquire and verify all remote references before publishing the complete batch
         #[arg(long)]
         materialize: bool,
     },
 
-    /// Plan or apply a runtime migration without editing live intent first
+    /// Preview or apply a Minecraft or loader change
     Migrate(MigrationArgs),
 
     /// Preview dependency updates; use --apply to apply the reviewed changes
     Update(UpdateArgs),
 
-    /// Accept verified installed changes without rewriting payloads
+    /// Record verified content changes without replacing files
     Adopt {
         /// Exact logical keys already declared or tracked by the project
         #[arg(required_unless_present = "from", conflicts_with = "from")]
@@ -943,7 +939,7 @@ Updates infer the installed side/layout; omit --apply to preview without saving 
         selection: AdoptionSourceArgs,
     },
 
-    /// Build verified distribution archives
+    /// Export pack archives
     Build(BuildArgs),
 
     /// Add a new dependency; use update to change an existing selection
@@ -991,7 +987,7 @@ Updates infer the installed side/layout; omit --apply to preview without saving 
         download_as_local: bool,
     },
 
-    /// Remove projects from the modpack
+    /// Remove dependencies or forget their declarations
     #[command(alias = "rm")]
     Remove {
         /// Exact logical dependency keys to remove
@@ -1011,7 +1007,7 @@ Updates infer the installed side/layout; omit --apply to preview without saving 
         acknowledge_unknown: bool,
     },
 
-    /// Inspect or recover an interrupted engine operation
+    /// Inspect, finish, or restore interrupted file changes
     Recover {
         #[arg(value_enum, default_value = "inspect")]
         action: CliRecoveryAction,
@@ -1020,7 +1016,7 @@ Updates infer the installed side/layout; omit --apply to preview without saving 
         operation: Option<String>,
     },
 
-    /// Remove generated builds, caches or saved continuation data
+    /// Remove selected generated files or saved work
     Clean {
         /// What to clean
         #[arg(
@@ -1714,7 +1710,7 @@ mod tests {
             else {
                 panic!("help should return a display payload");
             };
-            assert!(message.contains("Author, distribute and update Minecraft packs"));
+            assert!(message.contains("Create, export, and update Minecraft modpacks"));
             assert!(message.contains("Usage:"));
             let headings = ["Author:", "Install:", "Publish:", "Tools:"]
                 .map(|heading| message.find(&format!("\n{heading}\n")).unwrap());

@@ -1,4 +1,6 @@
-# Publishing native releases
+# Publish signed pack updates
+
+Use this workflow when recipients should follow a signed update channel on your HTTPS host. To share a fixed launcher or server archive, [build a distribution](distributions.md) instead. GitHub archive releases and Empack signed channels are separate publication paths.
 
 Publish immutable release assets before advancing a signed channel. Any static HTTPS host can serve the output; empack does not upload files or configure hosting.
 
@@ -22,7 +24,7 @@ Extract the resulting archives into separate directories. Pass the directory con
 
 Client and server distributions share the pack identity and version but can contain different exact inventories. Separate channels such as `stable-client` and `stable-server` are useful for those variants; channel names do not impose a client/server type. Release payloads support side layers. The current generic native exporter includes content and runtime requirements but does not prepare a managed server entry point; publish the server export's embedded release for complete server runtime updates.
 
-An archive does not enroll its recipient or establish publisher trust. The recipient runs `instance subscribe` once with the intended pack ID, channel URL and independently supplied public key. Subscribed exports then use their generated update integration. Snapshot exports remain fixed even when content is downloaded during installation. See [distribution selection](usage.md#distribution-selection) and [instance enrollment](usage.md#native-release-example).
+An archive does not enroll its recipient or establish publisher trust. The recipient runs `instance subscribe` once with the intended pack ID, channel URL and independently supplied public key. Subscribed exports then use their generated update integration. Snapshot exports remain fixed even when content is downloaded during installation. See [distribution selection](distributions.md) and [instance enrollment](instances.md#install-a-local-snapshot).
 
 ## Signing keys
 
@@ -71,7 +73,7 @@ After the immutable release is available through HTTPS, use `release channel cre
 
 This verifies the hosted envelope and assets before writing `publisher/dist/channels/stable.json` locally. A successful command creates the signed file; it does not upload it or change the hosted channel. If deployment uses uploads, upload this pointer last. Increase the sequence when changing signed channel payload bytes, even for another encoding of the same decoded metadata. Envelope-only formatting or signatures do not change payload identity. `--previous-key` accepts an old public key for authenticating the existing pointer after signing-key rotation; it does not sign the replacement or enroll client trust.
 
-Subscribers enroll the hosted `channels/stable.json` URL, then run `instance update` to check the latest offer without applying it. Use `instance update --apply` to save the verified offer and install its release through separate approvals. Existing instances infer their validated side and layout; explicit conflicts fail before release acquisition. First installations default to client/game and display that selection; choose `--side server` for a new server. See [usage](usage.md#native-release-example) for installation and enrollment commands and [release contracts](design/releases.md) for channel identity, key rotation and replay protection.
+Subscribers enroll the hosted `channels/stable.json` URL, then run `instance update` to check the latest offer without applying it. Use `instance update --apply` to save the verified offer and install its release through separate approvals. Existing instances infer their validated side and layout; explicit conflicts fail before release acquisition. First installations default to client/game and display that selection; choose `--side server` for a new server. See [usage](instances.md#install-a-local-snapshot) for installation and enrollment commands and [release contracts](design/releases.md) for channel identity, key rotation and replay protection.
 
 A preview saves neither the offer nor game content. A new offer remains an offer-only preview until accepted; an already saved offer permits a full installation preview. `--yes` accepts prompts only when application was explicitly requested. Saving the offer retains its anti-replay floor even if subsequent installation fails or is declined. For a channel file supplied separately from its hosted release, `instance update --channel-file FILE --apply` verifies and saves that explicit offer before fetching the exact remote release and assets. It does not replace the enrolled URL. `instance check-updates` performs only the explicit observation save; a local signed release passed to `instance update` uses the already saved offer without a channel request. Channel transport failure is an error, never a claim of being up to date.
 

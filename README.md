@@ -4,9 +4,11 @@
 
 [![Verification](https://img.shields.io/github/actions/workflow/status/inherent-design/empack/pr-ci.yml?branch=main&style=flat&label=verification)](https://github.com/inherent-design/empack/actions/workflows/pr-ci.yml) [![Release checks](https://img.shields.io/github/actions/workflow/status/inherent-design/empack/release.yml?style=flat&label=release%20checks)](https://github.com/inherent-design/empack/actions/workflows/release.yml)
 
-Empack manages Minecraft modpacks from an editable `empack.yml`. It resolves exact dependencies into `empack.lock`, builds launcher and server distributions, and can install and update native pack releases while preserving player-owned files.
+Empack creates, exports, and updates Minecraft modpacks. Keep mods and runtime choices in `empack.yml`, record exact versions in `empack.lock`, and build an archive for your launcher or server. You can also publish signed pack updates for Empack-managed installations.
 
 This documentation describes the source revision you are reading. Use the documentation at your installed release tag. Review [supported formats and older projects](docs/troubleshooting.md#older-author-projects) before opening an existing project with that release.
+
+Have a pack to play? Import its `.mrpack` or launcher ZIP into your launcher, or follow the supplied [server instructions](docs/servers.md). The steps below are for making a pack. Managed Prism and server distributions include their own Empack preparation tool; players do not need a global CLI installation.
 
 ## Installation
 
@@ -17,27 +19,41 @@ empack --version
 empack --help
 ```
 
-Choose the beta release explicitly; GitHub's “latest” link may point to a different release. Java is needed for Minecraft and applicable server loader installation. Client launchers manage their own Java and game runtime.
+Choose the beta release explicitly; GitHub's “latest” link may point to a different release. Use the archive matching your operating system and processor, not a source-code download. Rust and Java build tools are not needed to install the CLI. Running Minecraft needs the Java version required by the pack; client launchers normally select it for you.
 
-## Quickstart
+## Make your first pack
 
-Create a Fabric pack, add a mod, and export it for a launcher. These commands need network access; initialization prompts for any missing project settings.
+This example makes a Minecraft 1.21.1 Fabric pack with Sodium, then exports it as a Modrinth archive. You need network access and a compatible launcher, such as Prism, to play the result. Minecraft 1.21.1 uses Java 21. Run these commands from a directory where you want to keep your pack sources:
+
+### Quickstart
 
 ```sh
-empack init my-pack --modloader fabric --mc-version 1.21.1
+empack init my-pack --modloader fabric --mc-version 1.21.1 --java 21 --author "Your name" --pack-version 1.0.0
 empack --workdir my-pack add --platform modrinth sodium
 empack --workdir my-pack build modrinth
 ```
 
-Import the `.mrpack` from `my-pack/dist/` into a compatible launcher such as Prism. Add authored configuration under `my-pack/pack/`. After editing `empack.yml`, run `empack --workdir my-pack sync`; use `update` when you deliberately want newer compatible dependencies. `update --all` previews dependency changes; add `--apply` to apply the prepared changes. `migrate --minecraft VERSION --loader FAMILY --dry-run` previews a runtime change. Commit `empack.yml`, `empack.lock` and any `empack.bindings.yml` with your sources.
+Review the selected loader, mod, and file changes when prompted, then confirm. Empack creates `my-pack/empack.yml`, an exact `empack.lock`, and a `.mrpack` under `my-pack/dist/`. Import that archive into your launcher and start the new instance. The launcher acquires the referenced files; exporting alone does not install or launch Minecraft.
 
-For an existing pack archive, use `empack init my-pack --from ./pack.mrpack` or a CurseForge manifest ZIP. Preview changes with `--dry-run`. See [usage](docs/usage.md) for imports, optional files, restricted downloads and installed-instance commands.
+To include your own configuration, put it under `my-pack/pack/`, for example `pack/config/example.toml`, then build again. After editing dependency or runtime declarations in `empack.yml`, run `empack --workdir my-pack sync` before building. Keep the manifest, lock, configuration sources, and any `empack.bindings.yml` in version control; `dist/` contains the files you distribute.
+
+| If you see…                             | Next step                                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A required download is unavailable      | Follow the printed `pending show` and `pending resume` instructions with the exact requested file. Do not substitute different bytes. |
+| Authored settings and the lock disagree | Run `empack --workdir my-pack manifest diff`, then `sync` after reviewing your edits.                                                 |
+| An interrupted change needs recovery    | Keep the project and its operation records. Use the printed `recover inspect` command before retrying.                                |
+
+An imported `.mrpack` is a snapshot. Rebuilding your sources does not update an already imported instance. Launcher updates also follow the launcher's file rules; do not assume they preserve settings just because your authoring project marks them as defaults. [Managed instances](docs/instances.md) explain the alternative when you need Empack's file ownership and update rules.
 
 ## Pack authoring and distribution
 
-Authors edit `empack.yml`; `empack.lock` records exact selections. Authoring operations resolve dependencies and verify content before publication. Named build profiles select a consumer, dependency delivery, update authority and format. Use `empack build --explain` to inspect configured defaults before building. An installed instance records its owned files and optional choices separately from the authoring project.
+- [Maintain a pack](docs/authoring.md): import an existing archive, edit configuration, add or remove content, and understand the project files.
+- [Check for updates](docs/updates.md): preview newer mods, keep pins, and deliberately change Minecraft or loader versions.
+- [Choose an export](docs/distributions.md): build Prism, Modrinth, CurseForge, server, or native archives, with referenced or bundled content.
+- [Run a server](docs/servers.md) or [manage an installation](docs/instances.md): prepare files, preserve local choices, and apply pack updates.
+- [Publish signed updates](docs/publishing.md) or [use generated CI](docs/automation.md): separate building, hosting files, and offering an update.
 
-The [manifest guide](docs/manifest.md) describes compact sources, pins and build profiles. User guides cover [commands and workflows](docs/usage.md), [running a server](docs/servers.md) and [publishing pack updates](docs/publishing.md). The [documentation index](docs/README.md) separates these guides from development references and engine contracts.
+The [documentation index](docs/README.md) also routes to command reference, troubleshooting, API contracts, and development. [Manifest reference](docs/manifest.md) covers exact source and configuration syntax.
 
 ## Contributing and license
 

@@ -2,6 +2,17 @@
 
 Use `empack status --json` for document and lock state, `manifest diff` for authored changes, and `build --explain` for selected outputs. These inspections do not verify installed payload bytes or prove Minecraft startup.
 
+Choose the symptom before changing files. Use the printed project or instance directory and keep its original operation records when recovery is involved.
+
+| Symptom                                         | Start here                                                                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Manifest changes are not in a build             | Run `manifest diff`, then [reconcile authoring changes](authoring.md) with `sync`.                                    |
+| A newer mod was checked but kept                | Review [pins, stability preferences, and retained dependencies](#partial-assessments-and-retained-selections).        |
+| A download needs manual input                   | Inspect `pending show ID`, then [resume with the exact file](usage.md#shared-pending-inputs).                         |
+| A command stopped during file changes           | Keep both directory selections and [inspect the interrupted operation](#after-an-interruption-or-damaged-saved-file). |
+| Player settings changed after a launcher update | Check [which updater owns those files](#player-options-reset-after-a-launcher-update).                                |
+| A server will not start                         | Check its console output, Java selection, and [server startup procedure](servers.md).                                 |
+
 ## Saved operations need review
 
 Saved operation records retain interrupted changes and runtime ownership. They are separate from your author files, lock, Minecraft settings and disposable download cache. If empack cannot match older records safely to the current project directory, it reports the project and affected record directories and refuses the operation.
@@ -22,7 +33,7 @@ Keep the project or instance together with its selected `--state-dir`. Before tr
 | A disposable content cache is unavailable            | Empack may reacquire exact content from its source. If the source is also unavailable, supply the requested verified file. Explicit cache cleanup is separate from saved inputs and recovery records.                                                                                                                          |
 | A registered bootstrap engine is missing or corrupt  | Keep the diagnostic and inspect the selected private engine cache. The bootstrap refuses to execute or silently replace that registered object. This differs from an interrupted private download, which it can safely retry. See [engine cache](design/bootstrap.md#official-acquisition-and-cache).                          |
 
-For a disk-full or permission failure, correct the storage problem before retrying inspection. Do not remove journals or before/after copies to free space; they can be needed to complete or restore an interrupted change. Recovery checks the current files again and refuses conflicting external edits. If a record is malformed, unsupported or missing its backing data, preserve the evidence for review rather than forcing an action whose result cannot be established.
+For a disk-full or permission failure, correct the storage problem before retrying inspection. Do not remove journals or before/after copies to free space; they can be needed to complete or restore an interrupted change. Recovery checks the current files again and refuses conflicting external edits. Native operation journal schema 6 needs a supporting 0.8.9 engine; 0.8.8 refuses it. Switching back to an old executable is not a recovery procedure for new state. This journal version is separate from manifest, lock, and signed-release formats. If a record is malformed, unsupported or missing its backing data, preserve the evidence for review rather than forcing an action whose result cannot be established.
 
 ## Reference distributions
 

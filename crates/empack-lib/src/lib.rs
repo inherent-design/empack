@@ -1,19 +1,28 @@
-//! # empack Library
+//! # Embed Empack
 //!
-//! Minecraft modpack management library.
+//! Resolve Minecraft pack dependencies, prepare distributions, and manage installed
+//! releases from a host application. Use the packaged `empack` executable when you
+//! only need to make or install a pack.
 //!
-//! ## Core Modules
+//! ## Choose an entry point
 //!
-//! - [`primitives`] - Foundation types, errors, and shared coordination
-//! - [`terminal`] - Cross-platform terminal capability detection
-//! - [`logger`] - Structured logging with progress tracking
-//! - [`networking`] - Async HTTP client with concurrency management
-//! - [`platform`] - System resource detection and optimization
-//! - [`engine`] - Verified planning, provider resolution and recoverable publication
-//! - [`display`] - Session-owned progress and terminal presentation
-//! - [`application`] - CLI interface and configuration management
+//! - [`engine`] owns typed requests, preparation, approval, execution, and recovery.
+//!   Use it for an integration with its own interface and explicit host services.
+//! - [`application`] translates the existing CLI and configuration into engine work.
+//!   Use it to host that command interface rather than implement another parser.
+//! - The separate `empack-core` crate supplies pure values and planners without
+//!   filesystem, network, process, or runtime services.
 //!
-//! ## Quick Start
+//! Preparation does not grant approval. Inspect the prepared action and use the
+//! engine's supported authorization and execution path. Retain partial results and
+//! recovery obligations; a returned error does not establish that no files changed.
+//!
+//! ## Run the existing command adapter
+//!
+//! This example loads the process's CLI arguments and configuration and executes
+//! the selected command. The host supplies a Tokio runtime and owns logging,
+//! signal handling, and process exit. An application with its own interface should
+//! start with [`engine`], not synthesize command-line strings.
 //!
 //! ```no_run
 //! use empack_lib::application::{CliConfig, execute_command};
@@ -24,9 +33,16 @@
 //! }
 //! ```
 //!
-//! The host owns logging, signals and process exit. The command adapter creates a
-//! session; hosts with an existing session use
+//! The adapter creates a command session. Hosts with an existing session use
 //! [`application::commands::execute_invocation`] to retain its services and cancellation.
+//!
+//! ## Find lower-level services
+//!
+//! [`primitives`] defines shared values and errors; [`networking`] provides HTTP
+//! acquisition; [`display`], [`terminal`], and [`logger`] present results and
+//! progress. [`platform`] inspects host resources. Their contracts remain separate
+//! from authority to modify a project or run a game. Fixture support is exposed
+//! only when the caller explicitly enables the `test-utils` feature.
 
 pub mod application;
 pub mod display;

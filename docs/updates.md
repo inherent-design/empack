@@ -1,0 +1,69 @@
+# Check a pack and change versions
+
+Use `check` to inspect the selections you already have. Use `update` to preview a different set of dependency versions. Neither updates the Empack executable or an installed copy of your pack. Run these commands inside the author project, or add `--workdir my-pack` before the command.
+
+## Preview dependency updates
+
+```sh
+empack update --all
+```
+
+Review the proposed changes and any blockers. To change one dependency, use its exact key from `empack.yml`, such as `sodium`:
+
+```sh
+empack update sodium
+empack update sodium --apply
+```
+
+The second command prepares the change again and asks for approval. A preview is not a saved plan to execute later.
+
+Select dependency names or `--all`. Use `--details` for catalog observations, `--quiet` to hide progress, or `--json` for a structured preview. The preview separates discovery from the prepared proposal and includes planned file content and attributes. A blocked or incomplete preview remains unsuccessful and can still return useful findings. JSON is a preview mode and cannot be combined with `--apply` or `--details`.
+
+Update previews are the default; `--apply` is required to change the project, and `--yes` alone does not apply anything. A later `--apply` invocation prepares a fresh proposal; it does not execute a saved copy of the earlier preview. `--all` selects explicit author dependencies; retained libraries are checked as context rather than independently upgraded.
+
+### Keep or change exact pins
+
+```sh
+empack update sodium --release-policy stable-only
+empack update sodium iris --pin sodium=VERSION_ID --pin iris=VERSION_ID
+empack update sodium iris --select
+```
+
+`VERSION_ID` is the provider's exact version/file ID, not its display version. Replace the keys and IDs with the choices you reviewed.
+
+Ordinary updates retain author pins. `update KEY… --pin KEY=ID` explicitly changes selected provider author pins together, with the same approval and retained-dependent checks. An exact pin replaces that root's automatic release preference, as with `pin`. The preview separates pin edits from installed selection changes. The result reports changed and kept dependencies separately; checking a dependency does not mean it was upgraded. After a direct author/bindings edit, use `sync` to reconcile that intent instead. See [selection and canonical identity](design/authoring.md#selection-and-canonical-identity).
+
+Use `update KEY… --select` to choose observed versions for named provider dependencies. The menu includes versions matching the pack's Minecraft and loader, labels prereleases and marks the installed version. Choosing deliberately pins that dependency and can override its automatic release preference. It still only previews unless `--apply` is present. The printed `--pin` command repeats the choice without reopening the menu. Selection requires an interactive terminal; it cannot be combined with `--yes`, `--all`, `--pin` or `--json`. Local and URL sources use their ordinary update path.
+
+`update --all` shows version checks, available changes and problems alongside the prepared proposal. A targeted check such as `update sodium` also shows why that dependency is kept, including an exact pin. Use `--details` for the full list, version choices and check information; `--json` retains the complete structured report. `--quiet` hides progress on stderr. Unknown results mean a check could not finish, not that a dependency is up to date.
+
+Version choices follow your Minecraft, loader, pins and release preferences. They do not establish that the whole pack works together. Empack checks required dependencies and reports known mod conflicts; update preparation checks the proposed files separately. See [assessment semantics](design/assessment.md) for the scope and limits of these checks.
+
+### Change Minecraft or loader requirements
+
+For a project deliberately moving to Minecraft 1.21.2 with Fabric:
+
+```sh
+empack --dry-run migrate --minecraft 1.21.2 --loader fabric
+empack migrate --minecraft 1.21.2 --loader fabric
+```
+
+Review a disposable copy before applying runtime changes to a pack in use. Choose the actual game and loader you intend to support; this example does not establish that your mods support that combination.
+
+A migration preview checks the candidate and native file changes while preserving the author files. Use `--dry-run --json` for a structured preview, including native blockers. Applying without `--dry-run` resolves again and requires approval of the native changes. Referenced payloads are verified when acquired; a metadata preview does not establish that those bytes are available or runnable. Valid locked selections stay selected. Use `--loader-version` for an exact loader and repeat `--accept-version` for explicitly accepted alternative game versions; the candidate replaces the previous alternative list. Replacing a project requires `--replace KEY=modrinth:CANONICAL_ID` or `KEY=curseforge:NUMERIC_ID` and deliberately resets that root to compatible version policy. It does not convert configurations, worlds or private files.
+
+Add `--materialize` to acquire referenced bytes. Missing manual content can be saved and resumed with `pending resume ID --file KEY=PATH`. A changed author workspace invalidates the saved candidate. See the [assessment contract](design/assessment.md) for ranking, evidence limits and publication rules.
+
+## Check current selections
+
+Use `empack check` to validate author files, bindings, the current lock, recorded dependency relationships and applicable local content assertions. This checks the selected state; it does not choose upgrades, repair files or create a new lock.
+
+Checks are independent diagnostics. Build, update and installation enforce the checks required for their own actions; they do not require a preceding `check`. Use an online check to audit the current exact selections, and an update preview to investigate a proposed replacement. Neither command needs the other to populate a cache.
+
+- `check --documents` checks author files and any present lock without reading pack content or contacting providers. Author-only work without a lock can pass this scope; missing resolution is reported. A stale or invalid present lock fails.
+- `check --online` also fetches fresh metadata for every exact locked provider selection, including retained dependencies. It checks required relationships, participating incompatibilities and comparable file assertions. It does not search for newer versions, select missing dependencies or download pack content.
+- Default and online checks require a current lock. Missing local sources or changed materialized bytes fail. Unmaterialized remote/manual references and unavailable manual dependency metadata are reported as unverified; they are not silently installed or treated as fresh evidence.
+
+Required failures or incomplete required checks return an error after presenting useful findings. `--json` emits one structured report even when validation fails; diagnostics remain on stderr. `--details` includes successful checks and references, and `--quiet` hides progress. Documents and online scopes are mutually exclusive. None of these checks establishes startup or gameplay compatibility.
+
+Use `manifest explain KEY` for one dependency's effective source, policy and placement, and `manifest diff` to compare authoring with the recorded lock. Use `update --all` to investigate a proposed upgrade instead of checking the current selections.

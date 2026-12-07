@@ -1,4 +1,6 @@
-# Verification
+# Test a change
+
+For ordinary development, start with [local checks](#local-checks) and the [selection for your change](#change-selection-and-final-gate). Use [release verification](releasing.md) when qualifying a distributable product; creating a pack with the CLI does not require running this repository's test matrix.
 
 The [acceptance contracts](design/verification.md) define the current release target. Tests verify the checked-out implementation; a contract or test count is not evidence that an unwired capability works. Record run-specific results in CI and PRs.
 
