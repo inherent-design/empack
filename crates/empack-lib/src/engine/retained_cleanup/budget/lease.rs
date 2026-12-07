@@ -171,7 +171,10 @@ fn control_directory(root: &Dir) -> Result<Dir> {
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         if created {
-            handle.set_permissions(std::fs::Permissions::from_mode(0o700))?;
+            // Linux capability handles may use O_PATH, which cannot be chmodded.
+            // Reopen the same retained directory without recovering an ambient path.
+            native::readable_directory(&directory)?
+                .set_permissions(std::fs::Permissions::from_mode(0o700))?;
         }
         let metadata = handle.metadata()?;
         // SAFETY: geteuid has no borrowed arguments or preconditions.
