@@ -6,7 +6,7 @@
 
 Empack manages Minecraft modpacks from an editable `empack.yml`. It resolves exact dependencies into `empack.lock`, builds launcher and server distributions, and can install and update native pack releases while preserving player-owned files.
 
-This documentation covers **v0.8.8-beta**. Use the documentation at your installed release tag. Review [supported formats and older projects](docs/troubleshooting.md#older-author-projects) before opening an existing project with this version.
+This documentation describes the source revision you are reading. Use the documentation at your installed release tag. Review [supported formats and older projects](docs/troubleshooting.md#older-author-projects) before opening an existing project with that release.
 
 ## Installation
 
