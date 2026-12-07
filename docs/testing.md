@@ -8,6 +8,20 @@ The [verification registry](../tests/verification/README.md) owns case requireme
 
 Use [native and consumer regression coverage](testing-native.md) for terminal, process, encoding and consumer-parser boundaries. [Release verification](releasing.md) covers compiled products, archives and final candidate qualification; [consumer acceptance](verification-acceptance.md) owns actual application checks and their evidence handoff.
 
+## Choose the checks for your change
+
+Start with the behavior you changed. You do not need to read the release admission format to edit a guide or run a focused regression. CI and release qualification still require their selected complete suites.
+
+| Change                            | Start here                                                                                                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documentation or help             | Follow [documentation checks](#documentation-checks); check links and execute affected examples. Moving an example also requires updating the test that reads it.    |
+| One CLI behavior                  | Run the relevant existing executable test while iterating. Use `mise run test:filter -- TEST_NAME` for a local exploratory filter; it is not qualification evidence. |
+| A script or verification rule     | Run its existing Python tests, then follow [change selection](#change-selection-and-final-gate). Keep negative admission and missing-result cases.                   |
+| OS, runtime, or consumer behavior | Use [native checks](testing-native.md), then the required [consumer procedure](verification-acceptance.md).                                                          |
+| A release candidate               | Start with [release verification](releasing.md); an ordinary test result does not qualify a rebuilt archive.                                                         |
+
+Follow the existing [contribution and review procedure](../CONTRIBUTING.md#development). The [review audit](review-scope.md) records what to preserve and which prose to consolidate.
+
 ## Local checks
 
 ```sh
@@ -17,7 +31,14 @@ mise run test
 mise run smoke
 ```
 
+`mise run test` runs the fixed deterministic workspace suites, Python contracts, discovery checks, and doctests. It is a complete local suite, not a prerequisite for every edit. The shared runner is `scripts/verify.py`; the details below explain its product and evidence isolation.
+
+<details>
+<summary>Product, compiler, and feature isolation</summary>
+
 `mise run test` runs Python script contracts, the fixed deterministic workspace suite (including executable tests), and doctests. `scripts/verify.py` is the shared local/CI runner. Rust suites build the ordinary product package in a separate target directory before compiling the workspace test graph. Product directories are `verification-product/default` and `verification-product/telemetry` beneath `CARGO_TARGET_DIR`, or the checkout’s `target` when unset. This preserves product feature isolation while allowing a shared build cache. For these runner-built products, Cargo's emitted compilation units establish the enabled features: `empack-tests`, `empack-lib/test-utils`, test targets, and mismatched telemetry features fail before execution. Metadata only associates package identities with workspace names; workspace feature resolution is not the product-build oracle. The retained compiler records and audit are rechecked during receipt admission, including cached compilation units. An externally supplied binary's declared features are not independently established by its digest or version check. The `python` suite executes script contracts independently, without selecting an empack binary. The `doctest` suite runs the pinned rustdoc in both workspace feature graphs and records whether each example ran, only compiled, or established an expected compilation failure. Native CI requires these records on each host; a listing or a successful build does not replace them. Use Nextest 0.9.148 for the executable and library selections. Python evidence also spans the three native operating systems. The PR gate reuses the Linux tooling job and requires separate macOS and Windows receipts. Candidate qualification collects those two native records alongside its Linux run. Admission checks the source, observed outcomes and compiler host; relabelling Linux output cannot satisfy another host. The interpreter architecture remains a separate fact, so a translated interpreter can supervise a native compiler without falsifying it. Local diagnostic selections must identify excluded boundaries and cannot replace the full native suites executed on isolated CI hosts. Also check library tests with minimal features so workspace feature unification cannot hide test-only dependencies. Architecture checks keep `empack-core` free of I/O/runtime dependencies.
+
+</details>
 
 ```sh
 cargo nextest run -p empack-lib --lib --no-default-features
@@ -215,6 +236,8 @@ The runtime task builds the CLI before running. Managed-server probes use `EMPAC
 The runtime matrix covers vanilla, Fabric launcher layouts, Quilt, historical and modern Forge, and early/current NeoForge families. Validate official installer profiles, expected libraries and launch arguments. Help output or EULA refusal proves launcher execution, not gameplay; tests never accept the EULA.
 
 ## Documentation checks
+
+Run `mise run check:docs` from the repository root for the same formatting and documentation checks used early in CI. It covers README, contributor/agent instructions, task/design guides, specifications, and tracked verification/fixture documentation without compiling Empack.
 
 The repository-relative validator checks inline local Markdown links and anchors, fenced blocks and selected prose rules. It does not check external URLs or claim to parse every Markdown extension. File checks work without Git metadata:
 

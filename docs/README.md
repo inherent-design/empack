@@ -25,16 +25,17 @@ For a failed or interrupted task, start with [Troubleshooting](troubleshooting.m
 
 Begin with [Contributing](../CONTRIBUTING.md) and [Development setup](development.md). Library users can start with the [crate API overview](../crates/empack-lib/src/lib.rs); generated Rust API documentation owns callable signatures and examples.
 
-| Question                                                | Owner                                                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| How is a command planned and applied?                   | [Design contracts](design/README.md)                                                       |
-| Which invariants have executable models and proofs?     | [Bend and Lean specifications](../spec/README.md)                                          |
-| Which checks should I run for a change?                 | [Testing](testing.md)                                                                      |
-| How are native process and consumer boundaries checked? | [Native verification](testing-native.md)                                                   |
-| How is an exact release qualified and published?        | [Release verification](releasing.md) and [consumer acceptance](verification-acceptance.md) |
-| How are dependencies and tools updated?                 | [Dependency maintenance](dependencies.md)                                                  |
-| How should docs, help, and diagnostics be written?      | [Writing and information ownership](writing.md)                                            |
-| How do provider identities and downloads differ?        | [Modrinth](reference/MODRINTH.md) and [CurseForge](reference/CURSEFORGE.md)                |
+| Question                                                       | Owner                                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| How is a command planned and applied?                          | [Design contracts](design/README.md)                                                       |
+| Which invariants have executable models and proofs?            | [Bend and Lean specifications](../spec/README.md)                                          |
+| Which checks should I run for a change?                        | [Testing](testing.md)                                                                      |
+| How are native process and consumer boundaries checked?        | [Native verification](testing-native.md)                                                   |
+| How is an exact release qualified and published?               | [Release verification](releasing.md) and [consumer acceptance](verification-acceptance.md) |
+| How are dependencies and tools updated?                        | [Dependency maintenance](dependencies.md)                                                  |
+| Which review material is useful, and what can be consolidated? | [Review scope and markers](review-scope.md)                                                |
+| How should docs, help, and diagnostics be written?             | [Writing and information ownership](writing.md)                                            |
+| How do provider identities and downloads differ?               | [Modrinth](reference/MODRINTH.md) and [CurseForge](reference/CURSEFORGE.md)                |
 
 ## Proposals and historical decisions
 

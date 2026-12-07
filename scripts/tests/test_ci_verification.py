@@ -27,13 +27,14 @@ REVISION = "a" * 40
 
 class ChangeSelection(unittest.TestCase):
     def test_docs_and_editor_schemas_select_executable_tooling_without_native_matrix(self):
-        plan = ci.selection(["README.md", ".github/README.md", "docs/schemas/empack.schema-6.json"], trusted=False)
+        plan = ci.selection(["README.md", ".github/README.md", "docs/schemas/empack.schema-6.json",
+                             "docs/review-markers.json"], trusted=False)
         self.assertEqual(plan["required_jobs"], ["tooling", "bootstrap"])
         self.assertFalse(plan["native_targets"])
         self.assertFalse(plan["blocked_jobs"])
 
     def test_unknown_non_document_changes_cannot_skip_native_checks(self):
-        for path in ("new-component/data.bin", "docs/schemas/helper.py"):
+        for path in ("new-component/data.bin", "docs/schemas/helper.py", "docs/unknown-policy.json"):
             with self.subTest(path=path):
                 plan = ci.selection([path], trusted=False)
                 self.assertEqual(plan["native_targets"], list(ci.TARGETS))

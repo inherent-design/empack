@@ -54,6 +54,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dprint
+      - name: Check documentation
+        run: mise run check:docs
       - uses: actions/download-artifact@v8
         with:
           name: bootstrap-jar
@@ -98,7 +103,6 @@ jobs:
           name: verification-specifications
           path: target/verification-specifications/
           if-no-files-found: error
-      - run: python3 scripts/check-docs.py README.md CONTRIBUTING.md docs tests/verification tests/fixtures
       - run: python3 scripts/verify.py schema --output target/verification-schema
       - uses: actions/upload-artifact@v7
         if: always()

@@ -73,10 +73,11 @@ fn cli_manifest_documented_projects_preserve_literal_yaml_and_report_exact_reque
     // Git may check Markdown out with CRLF on Windows. Normalize only line
     // endings before locating fences; the YAML fields still come from the docs.
     let manifest_document = include_str!("../../../docs/manifest.md").replace("\r\n", "\n");
-    let usage_document = include_str!("../../../docs/usage.md").replace("\r\n", "\n");
+    let distribution_document =
+        include_str!("../../../docs/distributions.md").replace("\r\n", "\n");
     let (manifest, _) = yaml_block(&manifest_document);
-    let (_, native_section) = usage_document
-        .split_once("## Native release example\n")
+    let (_, native_section) = distribution_document
+        .split_once("## Build a native installation source\n")
         .expect("documented native release example");
     let (native, remainder) = yaml_block(native_section);
     let (bindings, _) = yaml_block(remainder);

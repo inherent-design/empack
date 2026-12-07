@@ -113,7 +113,7 @@
       "mode": "compile_fail"
     },
     {
-      "id": "doctest::crates/empack-lib/src/lib.rs - (line 18)",
+      "id": "doctest::crates/empack-lib/src/lib.rs - (line 27)",
       "ignored": false,
       "boundary": "U",
       "requirements": [

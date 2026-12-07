@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import textwrap
 import unittest
 
@@ -54,6 +55,19 @@ class ReleaseChannelContracts(unittest.TestCase):
         release = (root / '.github/workflows/release.yml').read_text()
         pr = (root / '.github/workflows/pr-ci.yml').read_text()
         action = (root / '.github/actions/prism-parser/action.yml').read_text()
+        tooling = pr.split('  tooling:', 1)[1].split('\n  lint:', 1)[0]
+        self.assertEqual(tooling.count('run: mise run check:docs'), 1)
+        self.assertLess(tooling.index('run: mise run check:docs'),
+                        tooling.index('uses: ./.github/actions/rust-toolchain'))
+        self.assertIn('install_args: dprint', tooling)
+        tasks = tomllib.loads((root / 'mise.toml').read_text())['tasks']
+        docs = tasks['check:docs']
+        self.assertIn('format:markdown:check', docs['depends'])
+        for field in ('run', 'run_windows'):
+            self.assertIn('scripts/check-docs.py', docs[field])
+            for scope in ('README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'docs', 'spec',
+                          'tests/verification', 'tests/fixtures'):
+                self.assertIn(scope, docs[field].split())
         self.assertIn('uses: ./.github/actions/prism-parser', release)
         self.assertIn('uses: ./.github/actions/prism-parser', pr)
         self.assertIn('--qmake qmake6', action)

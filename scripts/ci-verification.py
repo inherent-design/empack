@@ -31,7 +31,8 @@ REQUIREMENTS = ROOT / "tests/verification/requirements.json"
 def selection(paths, *, trusted, full=False):
     """Deleted paths count too; unknown non-document changes take the native path."""
     paths = sorted(set(paths))
-    code = [p for p in paths if not (p.endswith(".md") or (p.startswith("docs/schemas/") and p.endswith(".json")))]
+    code = [p for p in paths if not (p.endswith(".md") or p == "docs/review-markers.json"
+                                   or (p.startswith("docs/schemas/") and p.endswith(".json")))]
     native = full or bool(code)
     shared = full or any(p in {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
                         or p.startswith(("crates/empack-core/", ".github/", "scripts/verification/"))

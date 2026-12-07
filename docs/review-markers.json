@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "reviewed_source": "a79c774f44874431a8cf814dd8d9bc4b3d8657ed",
+  "purpose": "Review decisions for verification/review prose and its executable dependencies; not runtime policy, release evidence, a cleanup command, or another test registry.",
+  "rules": [
+    "KEEP protects program/workflow/environment/business/security/recovery tests, human tasks and useful automation.",
+    "PURGE selects only the named redundant presentation at the reviewed source. Marked means not changed. Consolidated/disclosed-on-demand means wording/navigation changed, with facts preserved.",
+    "No file deletion, test removal, admission waiver, prior-result rewrite, or feature activation follows from a marker. Recheck consumers before a later consolidation."
+  ],
+  "entries": [
+    {
+      "id": "K01",
+      "marker": "keep",
+      "paths": [
+        "scripts/verification/**"
+      ],
+      "meaning": "Verification producers, evidence admission, reports, isolation, and fixed suite selection.",
+      "preserve": "Retain exact product/source identity, observed failures, missing variants, ownership, and recovery guards."
+    },
+    {
+      "id": "K02",
+      "marker": "keep",
+      "paths": [
+        "scripts/tests/**"
+      ],
+      "meaning": "Script, CI, reporting, archive and acceptance regression tests, with their fixtures.",
+      "preserve": "Synthetic records test admission; they do not claim real consumer or fresh-user results."
+    },
+    {
+      "id": "K03",
+      "marker": "keep",
+      "paths": [
+        "scripts/*.py"
+      ],
+      "meaning": "Supported command entry points and build, schema, docs, discovery, proof and release automation.",
+      "preserve": "Thin entry points are interfaces used by mise/CI and contributors; file count alone is not redundancy."
+    },
+    {
+      "id": "K04",
+      "marker": "keep",
+      "paths": [
+        "scripts/consumer/**"
+      ],
+      "meaning": "Independent consumer parser probe.",
+      "preserve": "Preserve real consumer semantics independently of the producer validator."
+    },
+    {
+      "id": "K05",
+      "marker": "keep",
+      "paths": [
+        "tests/verification/*.json"
+      ],
+      "meaning": "Requirements, assertions, test/surface bindings, approved scopes and actual-consumer/human procedures.",
+      "preserve": "Retain all workflow/business assertions, environments, role distinctions, fresh-user tasks and failure policy. No manual-case or automation waiver."
+    },
+    {
+      "id": "K06",
+      "marker": "keep",
+      "paths": [
+        "tests/fixtures/**"
+      ],
+      "meaning": "Pinned inputs, negative archives and expected content.",
+      "preserve": "Preserve reproducible inputs and meaningful negative cases; no fixture retirement selected."
+    },
+    {
+      "id": "K07",
+      "marker": "keep",
+      "paths": [
+        "crates/**"
+      ],
+      "meaning": "Program implementations, unit/integration tests, business workflows and native executable journeys.",
+      "preserve": "Preserve executable and inline tests, semantic assertions and test utilities. A broken documentation lookup needs repair, not test deletion."
+    },
+    {
+      "id": "K08",
+      "marker": "keep",
+      "paths": [
+        "bootstrap/**"
+      ],
+      "meaning": "Delivered bootstrap, runtime policy, build inputs and JVM/native tests.",
+      "preserve": "Keep supported environment and runtime distinctions, process ownership and recipient behavior."
+    },
+    {
+      "id": "K09",
+      "marker": "keep",
+      "paths": [
+        "spec/**"
+      ],
+      "meaning": "Bend/Lean models, fixtures, provenance and tool pins.",
+      "preserve": "Proofs and bounded models complement native refinement; preserve their actual scope and limitations."
+    },
+    {
+      "id": "K10",
+      "marker": "keep",
+      "paths": [
+        ".github/**"
+      ],
+      "meaning": "CI plans, shared actions, platform/runtime matrices and release automation.",
+      "preserve": "No jobs, permissions, variants, admission checks or publication conditions changed."
+    },
+    {
+      "id": "K11",
+      "marker": "keep",
+      "paths": [
+        "mise.toml",
+        "mise.windows.toml",
+        ".config/**",
+        "rust-toolchain.toml",
+        "dprint.json"
+      ],
+      "meaning": "Shared developer tasks and pinned tool/test configuration.",
+      "preserve": "Human and automated callers use the same entry points; no new mandatory review runner."
+    },
+    {
+      "id": "K12",
+      "marker": "keep",
+      "paths": [
+        "docs/design/**",
+        "docs/candidates/**"
+      ],
+      "meaning": "Normative contracts and explicitly proposed/versioned scope.",
+      "preserve": "Keep unique requirements, compatibility and decisions. Proposal status is not implementation or acceptance."
+    },
+    {
+      "id": "K13",
+      "marker": "keep",
+      "paths": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "docs/README.md",
+        "docs/development.md",
+        "docs/writing.md",
+        "docs/testing.md",
+        "docs/testing-native.md",
+        "docs/verification-acceptance.md",
+        "docs/releasing.md",
+        "tests/verification/README.md"
+      ],
+      "meaning": "Contributor/operator entry and verification references.",
+      "preserve": "Keep the useful procedures, command/interface reference, evidence formats and failure semantics; PURGE markers select prose presentation only."
+    },
+    {
+      "id": "P01",
+      "marker": "purge",
+      "path": "docs/verification-acceptance.md",
+      "section": "Running consumer checks",
+      "baseline_text": "When a development or release task requires consumer verification, the agent runs the necessary procedures autonomously",
+      "status": "consolidated",
+      "meaning": "Agent-default narration and repeated delegation assurances. Replace with one procedure for human contributors and authorized automation.",
+      "preserve": "Keep actual operator identity, authorized scope, fresh-user distinction, observations and honest outcomes.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    },
+    {
+      "id": "P02",
+      "marker": "purge",
+      "path": "docs/verification-acceptance.md",
+      "section": "Running consumer checks",
+      "baseline_text": "Use the main/host Prism profile with disposable test instances.",
+      "status": "consolidated",
+      "meaning": "Fixed host-profile/polling instructions mixed into general acceptance. Keep resource preservation; put task scheduling in the active operator workflow.",
+      "preserve": "Keep selected consumer/environment, account authorization, existing profiles/player data, process retirement and useful evidence.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    },
+    {
+      "id": "P03",
+      "marker": "purge",
+      "path": "docs/verification-acceptance.md",
+      "section": "Release scope",
+      "baseline_text": "Perform the registered checks without asking the maintainer to run or approve each one.",
+      "status": "consolidated",
+      "meaning": "Repeated operator/delegation instruction in a release-specific scope paragraph.",
+      "preserve": "Keep every approved release-specific procedure, host/product variant, deferral and failed-observation rule.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    },
+    {
+      "id": "P04",
+      "marker": "purge",
+      "path": "docs/testing.md",
+      "section": "Local checks",
+      "baseline_text": "`mise run test` runs Python script contracts, the fixed deterministic workspace suite",
+      "status": "disclosed-on-demand",
+      "meaning": "Mandatory first-read placement of a 2366-character isolation paragraph. The facts remain inside an expandable section after a short task-oriented entry.",
+      "preserve": "Keep product/test feature isolation, compiler identity, complete required native matrices and honest evidence boundaries.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    },
+    {
+      "id": "P05",
+      "marker": "purge",
+      "path": "docs/development.md",
+      "section": "Check bootstrap and native integration changes",
+      "baseline_text": "mise run check\nmise run clippy\nmise run test\nmise run smoke\nmise run test:live",
+      "status": "marked",
+      "meaning": "Repeated full command checklist after a specialized bootstrap procedure. Consolidate at docs/testing.md, keeping a contextual link and any unique prerequisite.",
+      "preserve": "Do not delete these mise tasks or imply every contributor must run live suites for a prose edit.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    },
+    {
+      "id": "P06",
+      "marker": "purge",
+      "path": "docs/testing-native.md",
+      "section": "Managed consumer interpretation",
+      "baseline_text": "Managed Prism configuration tests include absent, unsupported, duplicated and misplaced version markers",
+      "status": "marked",
+      "meaning": "A 2782-character fixture-by-fixture prose catalogue duplicates discoverable tests and their corpus. Replace with a short scope summary and links after retaining any unique expectation.",
+      "preserve": "Keep all parser/native/business assertions, malformed-input families, full corpus, public controls and actual-consumer distinction.",
+      "scope": "prose only; not the containing file, test, assertion, automation or release rule"
+    }
+  ]
+}

@@ -15,7 +15,9 @@ Use task-owned projects and state for tests. Keep personal packs, worlds, creden
 
 Follow [Writing and information ownership](docs/writing.md). User guides should finish a task with complete inputs and an expected result. Keep exact API, authority, persistence, and failure contracts in their existing reference owners. Examples must match the actual CLI or exported API; a working link does not prove a working example.
 
-Run `mise run format:markdown`, `mise run format:markdown:check`, and `python3 scripts/check-docs.py README.md CONTRIBUTING.md AGENTS.md docs spec` after Markdown changes. Run affected help/parser/output checks when changing executable strings. Preserve machine fields, diagnostic codes, command spellings, and exit behavior.
+Run `mise run format:markdown` to format Markdown, then `mise run check:docs` for the same formatting, local-link, anchor, and fence checks used by CI. Run affected help/parser/output checks when changing executable strings. Preserve machine fields, diagnostic codes, command spellings, and exit behavior.
+
+The [review scope and markers](docs/review-scope.md) distinguish meaningful tests and automation from prose that can be consolidated. A purge marker does not authorize deleting a test or waiving a release requirement.
 
 ## Find the detailed procedure
 

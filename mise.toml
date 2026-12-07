@@ -215,6 +215,12 @@ description = "Remove build artifacts"
 run = "cargo clean"
 run_windows = "cargo clean"
 
+[tasks."check:docs"]
+description = "Check documentation formatting, local links, anchors and fences"
+depends = ["format:markdown:check"]
+run = "python3 scripts/check-docs.py README.md CONTRIBUTING.md AGENTS.md docs spec tests/verification tests/fixtures"
+run_windows = "python scripts/check-docs.py README.md CONTRIBUTING.md AGENTS.md docs spec tests/verification tests/fixtures"
+
 [tasks."format:markdown"]
 description = "Format Markdown without fixed-width prose wrapping"
 run = """

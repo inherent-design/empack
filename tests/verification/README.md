@@ -2,6 +2,10 @@
 
 [requirements.json](requirements.json) owns the stable UX and planned portable-authoring obligations, concrete cases, and required execution variants. Requirements are not execution evidence. `case_bindings_status` distinguishes pending, partial, and complete decomposition; empty or incomplete cases cannot contribute passing coverage. Portable requirements remain assigned to their implementation checkpoints. Use the registry for per-workflow assertions, the [testing guide](../../docs/testing.md) for commands and prerequisites, and retained reports for actual results.
 
+## When you need this registry
+
+Ordinary contributors can start with [checks for their change](../../docs/testing.md#choose-the-checks-for-your-change). Use this reference when adding or moving a test, changing a CLI surface, or maintaining admission and release scope. Update the existing binding and owning case; do not create a parallel checklist. A documentation example remains a tested interface: update the test’s source location when moving it, and update both the rustdoc binding and requirement reference when its line identity changes.
+
 ## Discovery
 
 Run from the repository root. Save outputs outside the tracked source tree:

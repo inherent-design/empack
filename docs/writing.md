@@ -16,6 +16,8 @@ Help the reader finish a task before teaching the machinery behind it. These rul
 
 Give each fact one owner. Link to the explanation instead of copying it into every guide. Keep a short warning beside a destructive or surprising action even when its full contract is elsewhere. A proposal, an implemented interface, a passed check, and a public release are different claims.
 
+Write the ordinary contributor and operator path for people first; automated contributors use the same commands and contracts. Put schemas, complete matrices, and failure-policy detail behind a descriptive link or expandable section when they interrupt that path. Reviews need observed results and material limits, not a separate agent transcript or duplicate checklist.
+
 ## Teach through complete examples
 
 State the starting directory, required tools and inputs, command, resulting files, and how to confirm the result. Use real options and exported APIs. Label placeholders and fragments; do not make an empty descriptor or a signature-only snippet stand in for a working tutorial. Separate packaged-product use from building Empack itself.
