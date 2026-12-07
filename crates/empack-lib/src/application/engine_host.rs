@@ -479,49 +479,74 @@ async fn execute_approved_with_feedback(
         }
     };
     drop(progress);
-    let result = match &*outcome {
-        OperationOutcome::Completed(ExecutionOutcome::Completed(receipt)) => {
-            let result =
-                completed(receipt).map(|message| session.display().status().complete(&message));
-            show_retirement_warning(session, receipt);
-            result
-        }
-        OperationOutcome::Completed(ExecutionOutcome::InterruptedBeforePublication)
-        | OperationOutcome::Failed(RuntimeError::Cancelled) => {
-            Err(super::process_runtime::Interrupted.into())
-        }
-        OperationOutcome::Completed(ExecutionOutcome::RecoveryRequired { operation, .. }) => {
-            Err(retained_failure(
-                outcome.clone(),
-                format!("{label} requires recovery for {operation}"),
-            ))
-        }
-        OperationOutcome::Completed(ExecutionOutcome::FailedBeforePublication(_)) => Err(
-            retained_failure(outcome.clone(), failure_summary(label, runs_runtime)),
-        ),
-        OperationOutcome::Completed(ExecutionOutcome::ExecutionUncertain(_)) => {
-            Err(retained_failure(
-                outcome.clone(),
-                format!("{label} outcome is uncertain; inspect recovery before retrying"),
-            ))
-        }
-        OperationOutcome::Completed(ExecutionOutcome::PartiallyCompleted { receipt, .. }) => {
+    let details = handle.terminal_details();
+    let result = if let Some(details) =
+        details.filter(|details| !details.retirement_failures().is_empty())
+    {
+        if let OperationOutcome::Completed(
+            ExecutionOutcome::Completed(receipt)
+            | ExecutionOutcome::PartiallyCompleted { receipt, .. },
+        ) = &**details.driver()
+        {
             if let Ok(message) = completed(receipt) {
                 session.display().status().warning(&message);
             }
             show_retirement_warning(session, receipt);
-            Err(retained_failure(
-                outcome.clone(),
-                format!("{label} completed only part of its displayed effects"),
-            ))
         }
-        OperationOutcome::Completed(ExecutionOutcome::NeedsInput(requirements)) => {
-            build::save_execution_input(session, engine, requirements).await
-        }
-        OperationOutcome::Failed(_) => Err(retained_failure(
+        Err(retained_failure_with_details(
             outcome.clone(),
-            format!("{label} worker failed; inspect recovery before retrying"),
-        )),
+            Some(details),
+            format!(
+                "{label} worker retirement failed; inspect the retained result before retrying"
+            ),
+        ))
+    } else {
+        match &*outcome {
+            OperationOutcome::Completed(ExecutionOutcome::Completed(receipt)) => {
+                let result =
+                    completed(receipt).map(|message| session.display().status().complete(&message));
+                show_retirement_warning(session, receipt);
+                result
+            }
+            OperationOutcome::Completed(ExecutionOutcome::InterruptedBeforePublication)
+            | OperationOutcome::Failed(RuntimeError::Cancelled) => {
+                Err(super::process_runtime::Interrupted.into())
+            }
+            OperationOutcome::Completed(ExecutionOutcome::RecoveryRequired {
+                operation, ..
+            }) => Err(retained_failure(
+                outcome.clone(),
+                format!("{label} requires recovery for {operation}"),
+            )),
+            OperationOutcome::Completed(ExecutionOutcome::FailedBeforePublication(_)) => Err(
+                retained_failure(outcome.clone(), failure_summary(label, runs_runtime)),
+            ),
+            OperationOutcome::Completed(ExecutionOutcome::ExecutionUncertain(_)) => {
+                Err(retained_failure(
+                    outcome.clone(),
+                    format!("{label} outcome is uncertain; inspect recovery before retrying"),
+                ))
+            }
+            OperationOutcome::Completed(ExecutionOutcome::PartiallyCompleted {
+                receipt, ..
+            }) => {
+                if let Ok(message) = completed(receipt) {
+                    session.display().status().warning(&message);
+                }
+                show_retirement_warning(session, receipt);
+                Err(retained_failure(
+                    outcome.clone(),
+                    format!("{label} completed only part of its displayed effects"),
+                ))
+            }
+            OperationOutcome::Completed(ExecutionOutcome::NeedsInput(requirements)) => {
+                build::save_execution_input(session, engine, requirements).await
+            }
+            OperationOutcome::Failed(_) => Err(retained_failure(
+                outcome.clone(),
+                format!("{label} worker failed; inspect recovery before retrying"),
+            )),
+        }
     };
     engine.release_completed(handle.id());
     result
@@ -595,7 +620,17 @@ fn retained_failure(
     outcome: std::sync::Arc<OperationOutcome<ExecutionOutcome>>,
     message: String,
 ) -> anyhow::Error {
-    let diagnostic = match &*outcome {
+    retained_failure_with_details(outcome, None, message)
+}
+fn retained_failure_with_details(
+    outcome: std::sync::Arc<OperationOutcome<ExecutionOutcome>>,
+    details: Option<std::sync::Arc<crate::engine::runtime::TerminalDetails<ExecutionOutcome>>>,
+    message: String,
+) -> anyhow::Error {
+    let outcome = details
+        .as_ref()
+        .map_or(outcome, |details| details.driver().clone());
+    let mut diagnostic = match &*outcome {
         OperationOutcome::Completed(outcome) => outcome.diagnostic(),
         OperationOutcome::Failed(_) => {
             use crate::engine::diagnostics::*;
@@ -607,6 +642,20 @@ fn retained_failure(
             Some(diagnostic)
         }
     };
+    if let Some(details) = details.as_ref() {
+        use crate::engine::diagnostics::*;
+        let diagnostic = diagnostic.get_or_insert_with(|| {
+            Diagnostic::new(DiagnosticCode::OperationFailed, DiagnosticPhase::Execution)
+        });
+        diagnostic.retain_runtime_failures(details);
+        if matches!(
+            &*outcome,
+            OperationOutcome::Completed(ExecutionOutcome::Completed(_))
+        ) {
+            diagnostic.observed =
+                Some("The driver returned a completed receipt; worker retirement failed".into());
+        }
+    }
     let retained = RetainedExecutionError { message, outcome };
     let location = retained
         .original_cause()
@@ -615,6 +664,10 @@ fn retained_failure(
     let error = anyhow::Error::new(retained);
     let error = match location {
         Some(location) => location.attach(error),
+        None => error,
+    };
+    let error = match details {
+        Some(details) => error.context(RetainedRuntimeFacts(details)),
         None => error,
     };
     match diagnostic {
@@ -723,12 +776,35 @@ where
     // A service may already have published a record or deleted owned content.
     // Retire it and preserve its terminal result instead of replacing that evidence
     // with the request that caused cancellation.
+    let details = handle.terminal_details();
     let result = match &*outcome {
         OperationOutcome::Completed(()) => receiver
             .await
             .context("Host service result was lost")
             .and_then(|result| result),
-        OperationOutcome::Failed(error) => Err(error.clone().into()),
+        OperationOutcome::Failed(error) => {
+            use crate::engine::diagnostics::*;
+            // The oneshot is already settled once the supervised driver and all
+            // workers have joined. Preserve known effects and the original error.
+            let result = receiver.await;
+            let error = match result {
+                Ok(Err(cause)) => cause,
+                Ok(Ok(value)) => anyhow::Error::new(RetainedServiceResult {
+                    _value: std::sync::Mutex::new(value),
+                    failure: error.clone(),
+                }),
+                Err(_) => anyhow::Error::new(error.clone()),
+            };
+            let mut diagnostic = Diagnostic::from_error(&error, DiagnosticPhase::Execution);
+            if let Some(details) = details.as_ref() {
+                diagnostic.retain_runtime_failures(details);
+            }
+            let error = match details {
+                Some(details) => error.context(RetainedRuntimeFacts(details)),
+                None => error,
+            };
+            Err(error.context(diagnostic))
+        }
     };
     // As with ExecutionOutcome::failed, a result invalidated by this host's
     // cancellation is interruption. Retain the original cause and its context;
@@ -747,6 +823,48 @@ where
     });
     runtime.shutdown().await;
     result
+}
+
+// An internal service can have returned a receipt or completed native effect
+// before a different worker failed. Keep its value owned by the reported error;
+// neither this carrier nor a diagnostic authorizes reapplying it.
+struct RetainedServiceResult<T> {
+    _value: std::sync::Mutex<T>,
+    failure: RuntimeError,
+}
+// Keep the full typed fault list in the error as well as its safe diagnostic
+// projection. The diagnostic codes are not a replacement for original causes.
+struct RetainedRuntimeFacts<T>(std::sync::Arc<crate::engine::runtime::TerminalDetails<T>>);
+impl<T> std::fmt::Debug for RetainedRuntimeFacts<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RetainedRuntimeFacts")
+    }
+}
+impl<T> std::fmt::Display for RetainedRuntimeFacts<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.retirement_failures().is_empty() {
+            "The operation driver failed"
+        } else {
+            "Worker retirement reported failures"
+        })
+    }
+}
+impl<T> std::fmt::Debug for RetainedServiceResult<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RetainedServiceResult")
+            .field("failure", &self.failure)
+            .finish_non_exhaustive()
+    }
+}
+impl<T> std::fmt::Display for RetainedServiceResult<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The host service returned a result, but worker retirement failed; inspect the completed effects before retrying")
+    }
+}
+impl<T> std::error::Error for RetainedServiceResult<T> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.failure)
+    }
 }
 
 mod files;

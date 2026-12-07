@@ -1,6 +1,6 @@
 # Maintained specifications
 
-The [operation observation contract](operations/README.md) closes provisional progress at terminal completion while preserving the independently retained result. It does not change result-priority policy or prove native worker retirement.
+The [operation contract](operations/README.md) closes provisional progress at terminal completion and conserves the driver result and every recorded worker fault independently of the compatible headline. It preserves returned values through failed retirement and prior faults through repeated close. Native worker retirement, typed receipt interpretation, and CLI effect reporting require their separate runtime gates.
 
 Empack owns these development contracts, executable bounded models, and small regression fixtures. They are checked without a sibling checkout, private capture, or proof runtime in the shipped product. [Adoption provenance](adoption.json) identifies the selected research revision, original source hashes, license, and deliberately limited adaptation.
 

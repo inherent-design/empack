@@ -103,7 +103,7 @@
     },
     "implementation": "crates/empack-lib/src/engine/runtime.rs",
     "requirement": "UX-080",
-    "qualification": "Eight general Lean laws and five Bend laws over provisional observations; native callback/retirement tests are independent. No scheduler refinement, event ordering, all fault preservation, OS retirement, or whole-result policy is implied."
+    "qualification": "Eighteen general Lean laws and eleven Bend laws: provisional observation closure plus independent driver/all-worker-fault conservation and compatible headline priority. Actual runtime/CLI service fault matrices and retained-output accounting are separate native evidence, not scheduler, OS retirement, serialization or whole-engine refinement."
   },
   "publisher_retry": {
     "contract": "subscription/Contract.lean",

@@ -37,6 +37,9 @@ fn check(available: u64, total: u64, bytes: u64) -> Result<Observation> {
 }
 
 #[cfg(unix)]
+// libc's accounting words vary by Unix ABI; the same casts are required on
+// narrower ABIs and harmless when those fields already have u64 width.
+#[allow(clippy::unnecessary_cast)]
 fn available(root: &Dir, _path: &Path) -> Result<(u64, u64)> {
     use std::os::fd::AsRawFd;
     let handle = root.try_clone()?.into_std_file();

@@ -16014,6 +16014,53 @@
             "Terminal completion clears work and permanently closes the observation sink; escaped callbacks cannot revive it before or after registry release",
             "Owner and observer retain the same terminal result Arc and resources return to zero; progress does not prove worker retirement"
           ]
+        },
+        {
+          "id": "UX-080.compound-terminal-facts",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::runtime::tests::driver_returned_value_survives_worker_retirement_failure",
+            "empack-lib::engine::runtime::tests::terminal_details_preserve_driver_priority_and_all_worker_faults",
+            "empack-lib::engine::runtime::tests::explicit_retirement_fault_cannot_be_forgotten_by_the_supervisor",
+            "empack-lib::engine::runtime::tests::failed_headline_keeps_returned_output_charged_until_its_last_reader_releases_it"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Retain the exact returned driver value, ordinary driver failure or driver panic independently of every worker retirement fault; compatible headline priority is separate",
+            "Explicit retirement faults survive the later supervisor close; observer eviction does not erase immutable facts",
+            "Returned accounted output remains charged until its last retained reader releases it; worker failure does not grant extra execution or release another owner"
+          ]
+        },
+        {
+          "id": "UX-080.compound-host-results",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::tests::scoped_service_failure_survives_worker_retirement_failure",
+            "empack-lib::application::engine_host::tests::scoped_service_returned_value_and_native_effect_survive_retirement_failure",
+            "empack-lib::application::engine_host::tests::reported_compound_execution_retains_original_cause_and_worker_faults"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Actual scoped service retains its original typed failure or successful returned value when a worker subsequently fails; known native effects and neighbors stay truthful",
+            "Execution failure context survives registry release and preserves original cause, known publication classification and safe typed driver/retirement facts in shared diagnostics",
+            "Retirement failure cannot be hidden by cancellation exit130; an observed result is not an automatic retry or continuation grant"
+          ]
         }
       ],
       "owner_now": [

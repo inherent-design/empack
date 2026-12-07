@@ -19,6 +19,182 @@ fn runtime<T: Send + Sync + 'static>() -> (OperationRuntime<T>, ResourceGovernor
     (OperationRuntime::new(governor.clone(), 4), governor)
 }
 #[tokio::test]
+async fn driver_returned_value_survives_worker_retirement_failure() {
+    let (runtime, governor) = runtime::<Arc<u8>>();
+    let value = Arc::new(7);
+    let retained = Arc::downgrade(&value);
+    let mut handle = runtime
+        .start(move |scope| async move {
+            drop(
+                scope.spawn(request(), ResourceRequest::default(), |_| async {
+                    panic!("retirement fixture");
+                })?,
+            );
+            Ok(value)
+        })
+        .unwrap();
+    assert!(matches!(
+        &*handle.wait().await,
+        OperationOutcome::Failed(RuntimeError::Panicked)
+    ));
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+    assert_eq!(retained.upgrade().as_deref(), Some(&7));
+    let details = handle.terminal_details().unwrap();
+    assert!(matches!(&**details.driver(), OperationOutcome::Completed(value) if **value == 7));
+    assert_eq!(details.retirement_failures(), &[RuntimeError::Panicked]);
+    assert!(runtime.release_completed(handle.id()));
+    assert_eq!(retained.upgrade().as_deref(), Some(&7));
+    drop(handle);
+    assert_eq!(retained.upgrade().as_deref(), Some(&7));
+    drop(details);
+    assert!(retained.upgrade().is_none());
+}
+#[tokio::test]
+async fn terminal_details_preserve_driver_priority_and_all_worker_faults() {
+    for driver in ["value", "cancelled", "panic"] {
+        let governor = ResourceGovernor::new(ResourceRequest {
+            jobs: 2,
+            ..Default::default()
+        });
+        let runtime = OperationRuntime::new(governor.clone(), 1);
+        let mut handle = runtime
+            .start(move |scope| async move {
+                for _ in 0..2 {
+                    drop(scope.spawn(
+                        ResourceRequest {
+                            jobs: 1,
+                            ..Default::default()
+                        },
+                        ResourceRequest::default(),
+                        |_| async {
+                            panic!("independent worker fault");
+                        },
+                    )?);
+                }
+                match driver {
+                    "value" => Ok(9),
+                    "cancelled" => Err(RuntimeError::Cancelled),
+                    _ => panic!("independent driver fault"),
+                }
+            })
+            .unwrap();
+        assert!(handle.terminal_details().is_none());
+        let headline = handle.wait().await;
+        let details = handle.terminal_details().unwrap();
+        assert_eq!(
+            details.retirement_failures(),
+            &[RuntimeError::Panicked, RuntimeError::Panicked]
+        );
+        let mut diagnostic = crate::engine::diagnostics::Diagnostic::new(
+            crate::engine::diagnostics::DiagnosticCode::OperationFailed,
+            crate::engine::diagnostics::DiagnosticPhase::Execution,
+        );
+        diagnostic.retain_runtime_failures(&details);
+        let wire = serde_json::to_value(&diagnostic).unwrap();
+        assert_eq!(
+            wire["runtime_failures"].as_array().unwrap().len(),
+            if driver == "value" { 2 } else { 3 }
+        );
+        if driver == "cancelled" {
+            assert_eq!(
+                wire["runtime_failures"][0],
+                serde_json::json!({"phase":"driver","code":"cancelled"})
+            );
+        }
+        assert!(!wire.to_string().contains("independent worker fault"));
+        match driver {
+            "value" => assert!(matches!(
+                &**details.driver(),
+                OperationOutcome::Completed(9)
+            )),
+            "cancelled" => assert!(matches!(
+                &**details.driver(),
+                OperationOutcome::Failed(RuntimeError::Cancelled)
+            )),
+            _ => assert!(matches!(
+                &**details.driver(),
+                OperationOutcome::Failed(RuntimeError::Panicked)
+            )),
+        }
+        assert!(
+            matches!(&*headline, OperationOutcome::Failed(error) if *error == if driver == "cancelled" { RuntimeError::Cancelled } else { RuntimeError::Panicked })
+        );
+        assert_eq!(governor.status().reserved, ResourceRequest::default());
+        let mut observer = runtime.observe(handle.id()).unwrap();
+        assert!(Arc::ptr_eq(&headline, &observer.wait().await));
+        assert!(Arc::ptr_eq(&details, &observer.terminal_details().unwrap()));
+        assert!(runtime.release_completed(handle.id()));
+        assert!(Arc::ptr_eq(&details, &observer.terminal_details().unwrap()));
+    }
+}
+#[tokio::test]
+async fn explicit_retirement_fault_cannot_be_forgotten_by_the_supervisor() {
+    let (runtime, governor) = runtime::<u8>();
+    let mut handle = runtime
+        .start(|scope| async move {
+            drop(
+                scope.spawn(request(), ResourceRequest::default(), |_| async {
+                    panic!("explicit retirement fault")
+                })?,
+            );
+            assert_eq!(scope.retire().await, Err(RuntimeError::Panicked));
+            Ok(9)
+        })
+        .unwrap();
+    assert!(matches!(
+        &*handle.wait().await,
+        OperationOutcome::Failed(RuntimeError::Panicked)
+    ));
+    let details = handle.terminal_details().unwrap();
+    assert!(matches!(
+        &**details.driver(),
+        OperationOutcome::Completed(9)
+    ));
+    assert_eq!(details.retirement_failures(), &[RuntimeError::Panicked]);
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+#[tokio::test]
+async fn failed_headline_keeps_returned_output_charged_until_its_last_reader_releases_it() {
+    let request = ResourceRequest {
+        jobs: 1,
+        memory_bytes: 8,
+        ..Default::default()
+    };
+    let retained = ResourceRequest {
+        memory_bytes: 8,
+        ..Default::default()
+    };
+    let governor = ResourceGovernor::new(request);
+    let runtime = OperationRuntime::new(governor.clone(), 1);
+    let mut handle = runtime
+        .start(move |mut scope| async move {
+            let worker = scope.spawn(request, retained, |_| async { 7u8 })?;
+            let value = scope.accept(worker.wait().await?)?;
+            drop(scope.spawn(
+                ResourceRequest {
+                    jobs: 1,
+                    ..Default::default()
+                },
+                ResourceRequest::default(),
+                |_| async { panic!("later worker fault") },
+            )?);
+            Ok(value)
+        })
+        .unwrap();
+    assert!(matches!(
+        &*handle.wait().await,
+        OperationOutcome::Failed(RuntimeError::Panicked)
+    ));
+    let details = handle.terminal_details().unwrap();
+    assert!(matches!(&**details.driver(), OperationOutcome::Completed(value) if **value == 7));
+    assert_eq!(governor.status().reserved, retained);
+    assert!(runtime.release_completed(handle.id()));
+    drop(handle);
+    assert_eq!(governor.status().reserved, retained);
+    drop(details);
+    assert_eq!(governor.status().reserved, ResourceRequest::default());
+}
+#[tokio::test]
 async fn escaped_progress_reporters_cannot_present_work_after_terminal_completion() {
     let (runtime, governor) = runtime::<u8>();
     let (send_reporter, reporter) = oneshot::channel();

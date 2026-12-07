@@ -158,6 +158,6 @@ def check(root, attempt, environment, checked, sha256):
             "migration_outcomes": migration_outcomes,
             "publication": publication,
             "dependencies": dependencies,
-            "operations": {"lean_laws": 8, "bend_laws": 5,
-                           "scope": "Provisional observations and terminal absorption; retirement is an admitted native premise"},
+            "operations": {"lean_laws": 18, "bend_laws": 11,
+                           "scope": "Provisional observations, terminal absorption, independent driver/all-worker-fault conservation and compatible headline priority; native retirement is a separate premise"},
             "driver_sha256": {p.name: sha256(p) for p in (attempt / "cases.bend", driver)}}

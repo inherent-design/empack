@@ -54,6 +54,18 @@ pub enum RecoveryClassification {
     InspectRecovery,
     Required,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RuntimeFailurePhase {
+    Driver,
+    Retirement,
+}
+/// Safe typed runtime classifications, without arbitrary panic or transport text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeFailure {
+    pub phase: RuntimeFailurePhase,
+    pub code: String,
+}
 /// Values are optional when the failing boundary cannot establish them. This envelope
 /// never copies an arbitrary error message or download locator into serializable evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +78,8 @@ pub struct Diagnostic {
     /// Exact logical keys from the typed refusal, never provider titles or locators.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_selections: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runtime_failures: Vec<RuntimeFailure>,
     pub recovery: RecoveryClassification,
 }
 // Display is supplemental human context. Codes and serialized fields remain
@@ -127,6 +141,17 @@ impl std::fmt::Display for Diagnostic {
                 write!(f, "{}", crate::terminal::display_line(key))?;
             }
         }
+        for failure in &self.runtime_failures {
+            write!(
+                f,
+                "; {} failure: {}",
+                match failure.phase {
+                    RuntimeFailurePhase::Driver => "Driver",
+                    RuntimeFailurePhase::Retirement => "Worker retirement",
+                },
+                failure.code
+            )?;
+        }
         match self.recovery {
             RecoveryClassification::Required => {
                 write!(f, ". Recovery is required before retrying.")
@@ -154,8 +179,43 @@ impl Diagnostic {
             expected: None,
             observed: None,
             related_selections: Vec::new(),
+            runtime_failures: Vec::new(),
             recovery: RecoveryClassification::Unclassified,
         }
+    }
+    pub(crate) fn retain_runtime_failures<T>(
+        &mut self,
+        details: &super::runtime::TerminalDetails<T>,
+    ) {
+        use super::runtime::{OperationOutcome, RuntimeError};
+        let code = |error: &RuntimeError| match error {
+            RuntimeError::Admission(_) => "resource-admission",
+            RuntimeError::NoRuntime => "no-runtime",
+            RuntimeError::RegistryFull => "registry-full",
+            RuntimeError::Closed => "closed",
+            RuntimeError::Cancelled => "cancelled",
+            RuntimeError::StaleResult => "stale-result",
+            RuntimeError::Panicked => "panicked",
+            RuntimeError::InvalidReservation => "invalid-reservation",
+            RuntimeError::IdentifierExhausted => "identifier-exhausted",
+        };
+        self.runtime_failures.clear();
+        if let OperationOutcome::Failed(error) = &**details.driver() {
+            self.runtime_failures.push(RuntimeFailure {
+                phase: RuntimeFailurePhase::Driver,
+                code: code(error).into(),
+            });
+        }
+        self.runtime_failures
+            .extend(
+                details
+                    .retirement_failures()
+                    .iter()
+                    .map(|error| RuntimeFailure {
+                        phase: RuntimeFailurePhase::Retirement,
+                        code: code(error).into(),
+                    }),
+            );
     }
     /// Inspect typed causes only; message wording is never a classification input.
     pub fn from_error(error: &anyhow::Error, phase: DiagnosticPhase) -> Self {
@@ -364,6 +424,7 @@ mod tests {
         assert!(diagnostic.related_selections.is_empty());
         let value = serde_json::to_value(&diagnostic).unwrap();
         assert!(value.get("related_selections").is_none());
+        assert!(value.get("runtime_failures").is_none());
         assert_eq!(
             serde_json::from_value::<Diagnostic>(value).unwrap(),
             diagnostic

@@ -48,4 +48,61 @@ law late_work_keeps_completed_result:
  for work:Nat
  {result_of(report(finish(Observation{False{},latest,prior},result),work)) == Some{result} : Maybe<&2,Nat>}
 def late_work_keeps_completed_result(latest,prior,result,work): {==}
-def main() -> IO(Unit): IO.write("Operation observation laws\n")
+type Driver is Data:
+ DriverValue{value:Nat}
+ DriverError{cause:Nat}
+ DriverPanic{cause:Nat}
+type Headline is Data:
+ HeadlineValue{value:Nat}
+ HeadlineError{cause:Nat}
+type Terminal is Data:
+ Terminal{driver:Driver,faults:List<&2,Nat>,primary:Headline}
+def fault_headline(faults:List<&2,Nat>,fallback:Headline) -> Headline:
+ match faults:
+  case Nil{}: fallback
+  case Con{head,tail}: fault_headline(tail,HeadlineError{head})
+def headline(driver:Driver,faults:List<&2,Nat>) -> Headline:
+ match driver:
+  case DriverValue{value}: fault_headline(faults,HeadlineValue{value})
+  case DriverError{cause}: HeadlineError{cause}
+  case DriverPanic{cause}: fault_headline(faults,HeadlineError{cause})
+def terminalize(+driver:Driver,+faults:List<&2,Nat>) -> Terminal:
+ Terminal{driver,faults,headline(driver,faults)}
+def driver_of(terminal:Terminal) -> Driver:
+ match terminal:
+  case Terminal{driver,faults,primary}: driver
+def faults_of(terminal:Terminal) -> List<&2,Nat>:
+ match terminal:
+  case Terminal{driver,faults,primary}: faults
+def primary_of(terminal:Terminal) -> Headline:
+ match terminal:
+  case Terminal{driver,faults,primary}: primary
+law driver_fact_is_preserved:
+ for driver:Driver
+ for faults:List<&2,Nat>
+ {driver_of(terminalize(driver,faults)) == driver : Driver}
+def driver_fact_is_preserved(driver,faults): {==}
+law all_worker_faults_are_preserved:
+ for driver:Driver
+ for faults:List<&2,Nat>
+ {faults_of(terminalize(driver,faults)) == faults : List<&2,Nat>}
+def all_worker_faults_are_preserved(driver,faults): {==}
+law ordinary_driver_failure_has_priority:
+ for cause:Nat
+ for faults:List<&2,Nat>
+ {primary_of(terminalize(DriverError{cause},faults)) == HeadlineError{cause} : Headline}
+def ordinary_driver_failure_has_priority(cause,faults): {==}
+law clean_driver_value_is_success:
+ for value:Nat
+ {primary_of(terminalize(DriverValue{value},Nil{})) == HeadlineValue{value} : Headline}
+def clean_driver_value_is_success(value): {==}
+law worker_failure_does_not_erase_driver_value:
+ for value:Nat
+ for cause:Nat
+ {terminalize(DriverValue{value},Con{cause,Nil{}}) == Terminal{DriverValue{value},Con{cause,Nil{}},HeadlineError{cause}} : Terminal}
+def worker_failure_does_not_erase_driver_value(value,cause): {==}
+law driver_panic_without_worker_fault:
+ for cause:Nat
+ {primary_of(terminalize(DriverPanic{cause},Nil{})) == HeadlineError{cause} : Headline}
+def driver_panic_without_worker_fault(cause): {==}
+def main() -> IO(Unit): IO.write("Operation observation and terminal fact laws\n")

@@ -34,4 +34,54 @@ theorem finished_result_survives_arbitrary_callbacks (latest old : Option Nat)
     (result : Nat) (work : List Nat) :
     reports (finish ⟨false,latest,old⟩ result) work = ⟨true,none,some result⟩ := by
   simp [finish, arbitrary_late_trace_preserves_terminal]
+/- Result and worker faults are independent facts. Opaque natural identities
+   do not encode Rust values, permissions, receipts, or native retirement. -/
+inductive Driver where
+  | returned (value : Nat)
+  | failed (cause : Nat)
+  | panicked (cause : Nat)
+  deriving DecidableEq
+inductive Headline where
+  | returned (value : Nat)
+  | failed (cause : Nat)
+  deriving DecidableEq
+def headline (driver : Driver) (faults : List Nat) : Headline :=
+  match driver with
+  | .failed cause => .failed cause
+  | .returned value => match faults.getLast? with
+    | some cause => .failed cause
+    | none => .returned value
+  | .panicked cause => .failed (faults.getLast?.getD cause)
+structure Terminal where
+  driver : Driver
+  faults : List Nat
+  primary : Headline
+  deriving DecidableEq
+def terminalize (driver : Driver) (faults : List Nat) : Terminal :=
+  ⟨driver, faults, headline driver faults⟩
+def retire (prior observed : List Nat) : List Nat := prior ++ observed
+theorem terminal_keeps_driver (driver : Driver) (faults : List Nat) :
+    (terminalize driver faults).driver = driver := rfl
+theorem terminal_keeps_all_faults (driver : Driver) (faults : List Nat) :
+    (terminalize driver faults).faults = faults := rfl
+theorem driver_failure_priority (cause : Nat) (faults : List Nat) :
+    (terminalize (.failed cause) faults).primary = .failed cause := rfl
+theorem clean_return_is_success (value : Nat) :
+    (terminalize (.returned value) []).primary = .returned value := rfl
+theorem last_retirement_fault_is_headline (value cause : Nat) (prior : List Nat) :
+    (terminalize (.returned value) (prior ++ [cause])).primary = .failed cause := by
+  simp [terminalize, headline]
+theorem panic_and_retirement_priority (driver cause : Nat) (prior : List Nat) :
+    (terminalize (.panicked driver) (prior ++ [cause])).primary = .failed cause := by
+  simp [terminalize, headline]
+theorem panic_without_worker_fault (cause : Nat) :
+    (terminalize (.panicked cause) []).primary = .failed cause := rfl
+theorem prior_fault_survives (cause : Nat) (prior observed : List Nat)
+    (present : cause ∈ prior) : cause ∈ retire prior observed := by
+  simp only [retire, List.mem_append]; exact Or.inl present
+theorem new_fault_survives (cause : Nat) (prior observed : List Nat)
+    (present : cause ∈ observed) : cause ∈ retire prior observed := by
+  simp only [retire, List.mem_append]; exact Or.inr present
+theorem retirement_conserves_fault_count (prior observed : List Nat) :
+    (retire prior observed).length = prior.length + observed.length := by simp [retire]
 end Empack.Spec.Operations
