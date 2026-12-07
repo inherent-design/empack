@@ -11,7 +11,7 @@ description = "Modpack lifecycle manager for Minecraft with Modrinth and CurseFo
 version = "0.0.0-dev"
 
 [workspace.metadata.empack]
-release-target = "0.8.8-beta"
+release-target = "0.8.9-beta"
 
 [workspace.dependencies]
 empack-core = { path = "crates/empack-core" }

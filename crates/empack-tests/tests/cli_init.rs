@@ -143,6 +143,11 @@ fn cli_init_emits_versioned_automation_and_templates() {
     assert!(output.status.success(), "{:?}", output);
 
     let pack_dir = project.dir().join("test-pack");
+    let created = snapshot(&pack_dir).files.len();
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains(&format!(": {created} file changes")),
+        "Initialization must report changed scope rather than a final managed inventory: {output:?}"
+    );
     assert!(pack_dir.join(".gitignore").exists(), ".gitignore not found");
     for name in ["validate", "release"] {
         let bytes = std::fs::read_to_string(pack_dir.join(format!(".github/workflows/{name}.yml")))

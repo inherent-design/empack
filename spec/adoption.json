@@ -2,7 +2,7 @@
   "schema": 1,
   "source": {
     "repository": "https://github.com/inherent-design/rules",
-    "revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+    "revision": "095ada6223df6d7c2f5c665d0ee477f8fbeffa29",
     "license": "Apache-2.0",
     "files": [
       {
@@ -21,7 +21,9 @@
         "path": "toolchain.json",
         "sha256": "8c90d390df6d425f3fa5e6676946ee783beb862a75e00abc8ed3792e336b1abb"
       }
-    ]
+    ],
+    "local_acquisition_revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+    "public_equivalence": "All nine selected source/comparison files have the same recorded SHA256 at this published revision and the local acquisition revision."
   },
   "adopted": "Typed sequence-floor admission and saved-observation exactness, independently adapted into maintained empack specifications. Tool pins/installer adapted from the same revision. Historical probes, captures, diagnostic adapters, broader models, and their claims remain in rules.",
   "contract": "subscription/Contract.lean",
@@ -80,7 +82,7 @@
     "comparison_sources": [
       {
         "path": "applications/empack/Removal.lean",
-        "revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+        "revision": "095ada6223df6d7c2f5c665d0ee477f8fbeffa29",
         "sha256": "9b51757bc5548df543e4d6d2b83a531dac80ef6afee15b60a2716d662c864a3f"
       }
     ],
@@ -98,7 +100,7 @@
     "provenance": "New desired0.8.9 observation policy; historical source-module late-callback and compound-error observations remain unchanged.",
     "comparison_source": {
       "path": "applications/empack/OPERATIONS.md",
-      "revision": "8e923d7672d100008d535f9b6d64b54925af8656",
+      "revision": "095ada6223df6d7c2f5c665d0ee477f8fbeffa29",
       "sha256": "106fdbab634859e68323fafafd96c9db15cc0dcc412351f786ace0bb0ce408cb"
     },
     "implementation": "crates/empack-lib/src/engine/runtime.rs",

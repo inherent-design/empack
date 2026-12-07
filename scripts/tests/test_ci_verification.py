@@ -465,15 +465,40 @@ class RequiredGate(unittest.TestCase):
             native_complete = {
                 "UX-002", "UX-005", "UX-006", "UX-007", "UX-011", "UX-015", "UX-016", "UX-022", "UX-023",
                 "UX-024", "UX-027", "UX-029", "UX-034", "UX-036", "UX-038",
-                "UX-040", "UX-049", "UX-051", "UX-052", "UX-054", "UX-057", "UX-058", "UX-059", "UX-063", "UX-065", "UX-066", "UX-074", "UX-075", "UX-076", "UX-079", "UX-080", "UX-088",
+                "UX-040", "UX-049", "UX-051", "UX-052", "UX-054", "UX-057", "UX-058", "UX-059", "UX-063", "UX-065", "UX-066", "UX-074", "UX-075", "UX-076", "UX-078", "UX-079", "UX-080", "UX-088",
             }
             # December 6 expanded publication storage into persistent admission,
-            # retirement and growth bounds. Those obligations remain incomplete:
-            # passing every currently bound native case cannot close the scope.
+            # retirement and growth bounds. The selected scope is now decomposed;
+            # only the corresponding admitted variants can satisfy those cases.
             storage = next(row for row in acceptance if row["id"] == "UX-078")
-            self.assertEqual(storage["case_bindings_status"], "partial")
-            self.assertEqual(storage["status"], "NOT_RUN")
+            self.assertEqual(storage["case_bindings_status"], "complete")
+            self.assertEqual(storage["status"], "PASS")
             self.assertTrue(all(case["status"] == "PASS" for case in storage["cases"]))
+            # Keep the old safety control as a deliberate fixture premise:
+            # complete evidence for currently named cases cannot manufacture
+            # complete scope when its owner still declares decomposition partial.
+            partial_document = json.loads(ci.REQUIREMENTS.read_text())
+            next(row for row in partial_document["requirements"] if row["id"] == "UX-078")["case_bindings_status"] = "partial"
+            # The gate's returned suite_evidence intentionally omits test bodies.
+            # Re-admit the full receipts instead of treating summaries as inputs.
+            admitted_native = [
+                ci.check_suite_receipt(root / f"verification-{target}" / features,
+                                       suites, target, REVISION, features,
+                                       test_features=ci.NATIVE_TEST_FEATURES[features])
+                for target in ci.TARGETS for features, suites in ci.NATIVE_SUITES.items()
+            ]
+            guarded = ci.case_results(
+                partial_document, json.loads(ci.CLASSIFICATION.read_text()),
+                admitted_native, REVISION,
+                consumer_evidence=result["consumer_evidence"],
+                tooling_evidence=result["tooling_evidence"],
+                doctest_evidence=result["doctest_evidence"],
+                schema_evidence=result["schema_evidence"],
+            )
+            guarded_storage = next(row for row in guarded["requirements"] if row["id"] == "UX-078")
+            self.assertEqual(guarded_storage["case_bindings_status"], "partial")
+            self.assertEqual(guarded_storage["status"], "NOT_RUN")
+            self.assertTrue(all(case["status"] == "PASS" for case in guarded_storage["cases"]))
             for requirement in acceptance:
                 # This synthetic matrix supplies the complete native definitions
                 # listed above, including pending remount and runtime recovery.
@@ -500,13 +525,8 @@ class RequiredGate(unittest.TestCase):
                     actual = [(v.get("target", v["platform"]), v["features"], v.get("test_features")) for v in case["variants"]]
                     self.assertEqual(set(actual), declared[case["id"]])
                     self.assertEqual(len(actual), len(set(actual)))
-            partial_evidence = [
-                ci.check_suite_receipt(root / f"verification-{target}" / features,
-                                       suites, target, REVISION, features,
-                                       test_features=ci.NATIVE_TEST_FEATURES[features])
-                for target in ci.TARGETS for features, suites in ci.NATIVE_SUITES.items()
-                if not (target == "x86_64-pc-windows-msvc" and features == "default")
-            ]
+            partial_evidence = [record for record in admitted_native
+                               if not (record["target"] == "x86_64-pc-windows-msvc" and record["features"] == "default")]
             partial = ci.case_results(
                 json.loads(ci.REQUIREMENTS.read_text()),
                 json.loads(ci.CLASSIFICATION.read_text()),

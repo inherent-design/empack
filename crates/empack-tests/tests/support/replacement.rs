@@ -255,11 +255,12 @@ fn cli_forced_replacement_preview_and_publication_keep_unowned_files() {
         assert_eq!(snapshot(project.dir()).files, before);
         assert_eq!(snapshot(project.dir()).entries, modes);
 
-        offline_command(project.dir())
+        let applied = offline_command(project.dir())
             .args(&arguments)
             .arg("--yes")
-            .assert()
-            .success();
+            .output()
+            .unwrap();
+        assert!(applied.status.success(), "{applied:?}");
         let root = project.dir().join("existing");
         assert!(!root.join("pack/config/old.properties").exists());
         assert!(!root.join("overrides/client/config/old.properties").exists());
@@ -268,6 +269,22 @@ fn cli_forced_replacement_preview_and_publication_keep_unowned_files() {
             .filter(|(path, _)| outside_replacement(path))
             .collect();
         let after = snapshot(project.dir()).files;
+        if !import {
+            let paths = before
+                .keys()
+                .chain(after.keys())
+                .filter(|path| path.starts_with("existing"))
+                .collect::<std::collections::BTreeSet<_>>();
+            let changed = paths
+                .into_iter()
+                .filter(|path| before.get(*path) != after.get(*path))
+                .count();
+            assert!(
+                String::from_utf8_lossy(&applied.stdout)
+                    .contains(&format!(": {changed} file changes")),
+                "Initialization includes writes and removals, not a final inventory: {applied:?}"
+            );
+        }
         assert_eq!(
             after
                 .iter()

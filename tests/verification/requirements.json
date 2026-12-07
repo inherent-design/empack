@@ -2018,7 +2018,8 @@
           ],
           "assertions": [
             "Repeat independent author/scaffold, stable identity, replacement refusal, preview and automation-version assertions using the extracted final executable",
-            "Archive admission binds execution to the final packaged binary digest, version and native target without fallback"
+            "Archive admission binds execution to the final packaged binary digest, version and native target without fallback",
+            "The ordinary executable reports the actual created file-change count, not a final managed-file inventory."
           ],
           "required_targets": [
             "x86_64-unknown-linux-gnu",
@@ -2290,7 +2291,8 @@
           ],
           "assertions": [
             "Both empty initialization and local import preview describe removed managed sources without changing any fixture bytes or attributes",
-            "Approved replacement removes old pack/override content, publishes valid author/lock files, and retains templates, prior artifacts, unrelated worlds, notes and input archives"
+            "Approved replacement removes old pack/override content, publishes valid author/lock files, and retains templates, prior artifacts, unrelated worlds, notes and input archives",
+            "Forced initialization reports actual writes/removals as file changes; preview, unknown files, native attributes, author notes, and player-world sentinels remain protected."
           ]
         },
         {
@@ -5321,7 +5323,8 @@
             "Native requests use exact case-sensitive keys or explicitly typed provider identities; display titles and raw provider strings are never inferred as targets, and missing keys refuse the whole group",
             "Known dependents and cycles require explicit selection; incomplete retained evidence needs acknowledgement; forgetting retains exact files, edges and uncertainty",
             "Stale resolution cannot authorize removal and native publication remains separate from a pure proposal",
-            "Typed removal refusals retain exact logical keys in human and JSON diagnostics, distinguish known required edges from incomplete evidence, and offer unknown acknowledgement only for the latter; message text cannot manufacture this classification"
+            "Typed removal refusals retain exact logical keys in human and JSON diagnostics, distinguish known required edges from incomplete evidence, and offer unknown acknowledgement only for the latter; message text cannot manufacture this classification",
+            "Legacy diagnostics without runtime_failures decode and omit the empty field; supplied control characters in a runtime failure code cannot inject terminal lines or escape sequences."
           ]
         },
         {
@@ -14559,7 +14562,7 @@
         "CLI"
       ],
       "required_assertions": "Exact selected operation; expected-old conflict; before/after/neither; no read-only creation; real crash/restart and no false healthy mixed tree.",
-      "required_work": "Crash matrix at durable boundaries plus one spawned CLI recovery story, test-only fault driver separate binary. 0.8.9 additionally requires phase-bound automatic staging retirement, explicit native inspect/prune, durable byte/count admission and storage plateau/fault gates; those final bindings remain incomplete until implemented.",
+      "required_work": "The selected crash/finish/restore, read-only/approval/stale-root refusal, phase-bound automatic staging retirement, explicit project inspect/clean recovery, durable byte/count/purpose admission, bounded repeated-operation usage, and owned crash/restart/retirement obligations are decomposed into the cases below. Complete decomposition is not execution evidence; every required native/platform/product variant still needs its admitted passing receipt.",
       "evidence_tiers": [
         "U",
         "H",
@@ -15150,7 +15153,7 @@
         "native effects and recovery in empack-native; expected inventories remain shared",
         "empack-cli"
       ],
-      "case_bindings_status": "partial"
+      "case_bindings_status": "complete"
     },
     {
       "id": "UX-079",

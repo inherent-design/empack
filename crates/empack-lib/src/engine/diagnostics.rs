@@ -149,7 +149,7 @@ impl std::fmt::Display for Diagnostic {
                     RuntimeFailurePhase::Driver => "Driver",
                     RuntimeFailurePhase::Retirement => "Worker retirement",
                 },
-                failure.code
+                crate::terminal::display_line(&failure.code)
             )?;
         }
         match self.recovery {
@@ -429,6 +429,15 @@ mod tests {
             serde_json::from_value::<Diagnostic>(value).unwrap(),
             diagnostic
         );
+        // Diagnostic DTOs can also be supplied by another caller. Their string
+        // fields do not inherit the native producer's fixed-code vocabulary.
+        let mut supplied = diagnostic;
+        supplied.runtime_failures.push(RuntimeFailure {
+            phase: RuntimeFailurePhase::Retirement,
+            code: "untrusted\n\u{1b}[31m".into(),
+        });
+        let text = supplied.to_string();
+        assert!(!text.contains('\n') && !text.contains('\u{1b}'), "{text:?}");
     }
 
     #[test]
