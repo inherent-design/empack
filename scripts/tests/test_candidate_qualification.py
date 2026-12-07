@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 import test_release_gate as archive_fixtures
+from verification.acceptance import procedures as declared_procedures
 from verification.evidence import sha256, write_json
 from verification.qualification import (NATIVE, PORTABLE, check_qualification,
                                         evaluate_requirements)
@@ -16,6 +17,10 @@ from verification.requirements import case_results
 
 REVISION = "a" * 40
 SCRIPTS = Path(__file__).resolve().parents[1]
+V089_CONSUMERS = ["acceptance::prism::reference-instance", "acceptance::prism::bundled-instance",
+                  "acceptance::consumer::modrinth-import", "acceptance::consumer::curseforge-import",
+                  "acceptance::server::managed-console", "acceptance::server::bundled-console",
+                  "acceptance::server::managed-gui", "acceptance::server::bundled-gui"]
 
 
 class CandidatePolicy(unittest.TestCase):
@@ -166,7 +171,12 @@ class CandidatePolicy(unittest.TestCase):
             ["acceptance::server::managed-console", "acceptance::server::managed-gui",
              "acceptance::server::bundled-console", "acceptance::server::bundled-gui"])
 
-    def _assert_manual_scope_requires_mac_consumers(self, release, key, approved, procedures=None):
+    def test_v089_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations(self):
+        self._assert_manual_scope_requires_mac_consumers("0.8.9-beta", "v089_manual_scope", "2026-12-06",
+            V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
+
+    def _assert_manual_scope_requires_mac_consumers(self, release, key, approved, procedures=None,
+                                                   excluded_procedure="acceptance::prism::bundled-instance"):
         # Synthetic gate mechanics, never a consumer execution record.
         if procedures is None:
             procedures = ["acceptance::prism::reference-instance", "acceptance::server::managed-console",
@@ -176,9 +186,9 @@ class CandidatePolicy(unittest.TestCase):
         self.document["gates"] = {key: scope}
         row = next(row for row in self.document["requirements"] if row["id"] == "UX-001")
         row["evidence_tiers"].append("C")
-        for index, identity in enumerate([*procedures, "acceptance::prism::bundled-instance"]):
+        for index, identity in enumerate([*procedures, excluded_procedure]):
             row["cases"].append(dict(id=f"UX-001.operator-{index}", boundary="C", test_ids=[identity],
-                required_platforms=["linux", "macos", "windows"],
+                required_platforms=declared_procedures()[identity]["platforms"],
                 required_product_features=["default", "telemetry"]))
         records = []
         for index, identity in enumerate(procedures):
@@ -200,6 +210,9 @@ class CandidatePolicy(unittest.TestCase):
         self.assertEqual(observed["status"], "NOT_RUN")
         self.assertEqual(observed["release_status"], "PASS")
         self.assertEqual(result["deferred_environment_cases"], [f"UX-001.operator-{len(procedures)}"])
+        self.assertEqual(sum(variant["required_for_release"] for case in observed["cases"]
+                             if case["id"].startswith("UX-001.operator-") for variant in case["variants"]),
+                         2 * len(procedures))
         for case in observed["cases"][1:1 + len(procedures)]:
             self.assertEqual(case["status"], "NOT_RUN")
             self.assertEqual(case["release_status"], "PASS")
@@ -244,14 +257,20 @@ class CandidatePolicy(unittest.TestCase):
             ["acceptance::server::managed-console", "acceptance::server::managed-gui",
              "acceptance::server::bundled-console", "acceptance::server::bundled-gui"])
 
-    def _assert_manual_scope_refuses_expansion(self, release, key, approved, procedures=None):
+    def test_v089_manual_scope_refuses_expansion_omission_or_automated_exclusions(self):
+        self._assert_manual_scope_refuses_expansion("0.8.9-beta", "v089_manual_scope", "2026-12-06",
+            V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
+
+    def _assert_manual_scope_refuses_expansion(self, release, key, approved, procedures=None,
+                                              excluded_procedure="acceptance::prism::bundled-instance"):
         if procedures is None:
             procedures = ["acceptance::prism::reference-instance", "acceptance::server::managed-console",
                           "acceptance::server::managed-gui"]
         scope = dict(approved_on=approved, reason="Synthetic negative fixture", platforms=["macos"],
                      procedures=procedures)
         for change in [dict(platforms=[]), dict(platforms=["linux", "macos"]),
-                       dict(procedures=[*procedures, "acceptance::prism::bundled-instance"]),
+                       dict(procedures=[*procedures, excluded_procedure]),
+                       dict(procedures=procedures[:-1]),
                        dict(procedures=["fixture::command"]),
                        dict(procedures=[]), dict(approved_on="2026-11-10"), dict(cases=["UX-001.fixture"])]:
             self.document["gates"] = {key: dict(scope, **change)}
