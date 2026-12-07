@@ -22,10 +22,17 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             if entry.file_type().unwrap().is_dir() {
                 visit(root, &entry.path(), result);
             } else {
-                result.insert(
-                    entry.path().strip_prefix(root).unwrap().into(),
-                    fs::read(entry.path()).unwrap(),
-                );
+                // Windows enforces byte-range locks even when reading an empty
+                // coordination file. Its observed zero length already determines
+                // its bytes; nonempty payloads must still be read successfully.
+                let bytes = if entry.metadata().unwrap().len() == 0 {
+                    Vec::new()
+                } else {
+                    fs::read(entry.path()).unwrap_or_else(|error| {
+                        panic!("Cannot snapshot {}: {error}", entry.path().display())
+                    })
+                };
+                result.insert(entry.path().strip_prefix(root).unwrap().into(), bytes);
             }
         }
     }
