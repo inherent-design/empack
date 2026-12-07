@@ -204,6 +204,19 @@ impl UpdatePreviewReport {
             ProposalState::Incomplete => "Proposal: incomplete; no changes applied",
             ProposalState::PartiallyReady => "Proposal: some independent groups are blocked",
         });
+        let count = |kind| {
+            self.source_kinds
+                .values()
+                .filter(|value| **value == kind)
+                .count()
+        };
+        let (providers, urls, local) = (count("provider"), count("url"), count("local"));
+        if providers > 0 && urls + local > 0 && providers + urls + local == self.source_kinds.len()
+        {
+            session.display().status().message(&format!(
+                "Selected sources: {providers} provider, {urls} URL, {local} local.\nURL and local sources are not included in provider version checks."
+            ));
+        }
         if !self.independence_unverified.is_empty() {
             session
                 .display()
@@ -312,5 +325,42 @@ impl Serialize for UpdatePreviewReport {
             diagnostic: &self.diagnostic,
         }
         .serialize(serializer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::session_mocks::MockCommandSession;
+
+    #[test]
+    fn mixed_update_source_coverage_is_visible_without_claiming_catalog_completion() {
+        let kinds = BTreeMap::from([
+            ("library".into(), "provider"),
+            ("direct".into(), "url"),
+            ("custom".into(), "local"),
+        ]);
+        let report = UpdatePreviewReport::new(kinds.keys().cloned().collect(), kinds, None);
+        let before = serde_json::to_value(&report).unwrap();
+        let (session, messages) = MockCommandSession::new().record_status_messages();
+        report.present(&session, UpdateOutput::default()).unwrap();
+        let text = messages.lock().unwrap().join("\n");
+        assert!(
+            text.contains("Selected sources: 1 provider, 1 URL, 1 local."),
+            "{text}"
+        );
+        assert!(
+            text.contains("URL and local sources are not included in provider version checks."),
+            "{text}"
+        );
+        assert!(text.contains("incomplete"), "{text}");
+        assert!(
+            !text.contains("Checked"),
+            "No observations were supplied: {text}"
+        );
+        assert_eq!(before["source_kinds"]["library"], "provider");
+        assert_eq!(before["source_kinds"]["direct"], "url");
+        assert_eq!(before["source_kinds"]["custom"], "local");
+        assert_eq!(serde_json::to_value(&report).unwrap(), before);
     }
 }

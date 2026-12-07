@@ -440,49 +440,56 @@ async fn fetch(
         move |cancel| async move {
             let bytes = match request {
                 Request::Project(project) => {
+                    let selector = ProjectSelector::canonical(project);
                     transport
-                        .project(&ProjectSelector::canonical(project), &mut budget, &cancel)
-                        .await?
+                        .project(&selector, &mut budget, &cancel)
+                        .await
+                        .context(CatalogRequest::ProjectSelector(selector))?
                 }
                 Request::Versions {
                     project,
                     games,
                     index,
-                } => match project {
-                    ProviderProjectId::Modrinth(project) => {
-                        let all = games.is_empty();
-                        let games = serde_json::to_string(&games)?;
-                        let mut query = vec![("include_changelog", "false")];
-                        if !all {
-                            query.push(("game_versions", games.as_str()));
+                } => {
+                    let context = CatalogRequest::AvailableVersions(project.clone());
+                    match project {
+                        ProviderProjectId::Modrinth(project) => {
+                            let all = games.is_empty();
+                            let games = serde_json::to_string(&games)?;
+                            let mut query = vec![("include_changelog", "false")];
+                            if !all {
+                                query.push(("game_versions", games.as_str()));
+                            }
+                            transport
+                                .get(
+                                    ProviderKind::Modrinth,
+                                    &["project", project.as_str(), "version"],
+                                    &query,
+                                    &mut budget,
+                                    &cancel,
+                                )
+                                .await
+                                .context(context)?
                         }
-                        transport
-                            .get(
-                                ProviderKind::Modrinth,
-                                &["project", project.as_str(), "version"],
-                                &query,
-                                &mut budget,
-                                &cancel,
-                            )
-                            .await?
-                    }
-                    ProviderProjectId::CurseForge(project) => {
-                        let index = index.to_string();
-                        let mut query = vec![("index", index.as_str()), ("pageSize", "50")];
-                        if let Some(game) = games.first() {
-                            query.push(("gameVersion", game.as_str()));
+                        ProviderProjectId::CurseForge(project) => {
+                            let index = index.to_string();
+                            let mut query = vec![("index", index.as_str()), ("pageSize", "50")];
+                            if let Some(game) = games.first() {
+                                query.push(("gameVersion", game.as_str()));
+                            }
+                            transport
+                                .get(
+                                    ProviderKind::CurseForge,
+                                    &["mods", &project.to_string(), "files"],
+                                    &query,
+                                    &mut budget,
+                                    &cancel,
+                                )
+                                .await
+                                .context(context)?
                         }
-                        transport
-                            .get(
-                                ProviderKind::CurseForge,
-                                &["mods", &project.to_string(), "files"],
-                                &query,
-                                &mut budget,
-                                &cancel,
-                            )
-                            .await?
                     }
-                },
+                }
             };
             Ok::<_, anyhow::Error>((bytes, budget))
         },

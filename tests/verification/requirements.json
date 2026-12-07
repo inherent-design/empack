@@ -5683,6 +5683,71 @@
           "assertions": [
             "Explicit runtime-eligible prereleases remain selectable under stable-only automatic policy, but other runtimes remain excluded and eligible payload validation and catalog count bounds are unchanged"
           ]
+        },
+        {
+          "id": "UX-032.binding-and-required-lookup-facts",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::engine::providers::addition::tests::obsolete_filename_binding_refusal_retains_dependency_selection_and_role",
+            "empack-lib::engine::providers::addition::tests::required_selection_failure_keeps_the_parent_edge_and_attempted_filters",
+            "empack-lib::engine::providers::addition::tests::required_catalog_failure_keeps_metadata_stage_without_response_content"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "An obsolete exact filename binding stays refused with dependency key, exact provider selection, requested selector and available filenames; the original missing-file cause remains",
+            "An unavailable required compatible selection retains its actual parent edge and attempted Minecraft/loader/release filters plus original NoCompatibleSelection cause; no source or grant changes",
+            "Required available-version HTTP failure preserves metadata stage, identities and original NotFound code while excluding response bodies/locators; all runtime reservations retire"
+          ]
+        },
+        {
+          "id": "UX-032.observed-alternatives-and-earlier-preference",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::engine_host::cli::assessment::text::tests::pinned_alternative_summary_counts_exact_selections_not_equal_labels",
+            "empack-lib::application::engine_host::cli::assessment::text::tests::earlier_preferred_artifacts_use_publication_time_not_version_labels"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "The default summary shows observed Minecraft/loader alternatives separately from permitted changes; pins, detailed exact-ID observations and JSON facts remain unchanged",
+            "Equal display labels with different exact identities count as an observed alternative without changing the Held category or granting updates",
+            "Earlier-published permitted artifacts are explained from parsed RFC3339 observations, never version labels or lexical timestamp comparison; missing/invalid dates make no chronology claim"
+          ]
+        },
+        {
+          "id": "UX-032.mixed-source-coverage-presentation",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::dependencies::update_report::tests::mixed_update_source_coverage_is_visible_without_claiming_catalog_completion"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A mixed request displays provider, URL and local source counts from the existing source_kinds map",
+            "No discovery observations means no catalog-completion claim; proposal remains incomplete and the existing JSON shape/data is unchanged"
+          ]
         }
       ],
       "owner_now": [

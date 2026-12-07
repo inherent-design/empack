@@ -44,6 +44,18 @@ pub(super) fn render_findings(report: &UpdateAssessment, details: bool) -> Strin
     ] {
         lines.push(format!("    {label:<12} {count}"));
     }
+    let alternatives = report.observed_alternatives();
+    if alternatives > 0 {
+        lines.push(format!(
+            "Observed Minecraft/loader alternatives: {alternatives} {}.",
+            if alternatives == 1 {
+                "dependency"
+            } else {
+                "dependencies"
+            }
+        ));
+        lines.push("Pins and version preferences still apply. Use --details to inspect these provider observations.".into());
+    }
     let specific = report.scope.kind != "all-author-roots" || report.dependencies.len() == 1;
     for row in &report.dependencies {
         if !details
@@ -205,6 +217,9 @@ fn result(row: &DependencyAssessment) -> String {
     } else {
         text.push_str(additional.as_deref().unwrap_or(&fallback));
     }
+    if row.category() == AssessmentCategory::ChangeAvailable && row.selects_earlier_publication() {
+        text.push_str("\n    Your settings choose an earlier published artifact.");
+    }
     text
 }
 fn row_details(row: &DependencyAssessment, default_preference: &str, lines: &mut Vec<String>) {
@@ -359,6 +374,67 @@ mod tests {
             },
         }
     }
+    #[test]
+    fn earlier_preferred_artifacts_use_publication_time_not_version_labels() {
+        for (current_date, permitted_date, earlier) in [
+            (
+                Some("2026-12-03T00:00:00Z"),
+                Some("2026-12-02T00:00:00Z"),
+                true,
+            ),
+            (
+                Some("2026-12-02T00:00:00+05:00"),
+                Some("2026-12-01T23:00:00Z"),
+                false,
+            ),
+            (None, Some("2026-12-02T00:00:00Z"), false),
+            (Some("not a date"), Some("2026-12-02T00:00:00Z"), false),
+        ] {
+            let mut candidate = row();
+            candidate.reasons.clear();
+            candidate.state = "available";
+            candidate.current = Some(observed("VersionA", Some("0.1")));
+            candidate.permitted = Some(observed("VersionB", Some("99.0")));
+            candidate.current.as_mut().unwrap().published_at = current_date.map(str::to_owned);
+            candidate.permitted.as_mut().unwrap().published_at = permitted_date.map(str::to_owned);
+            candidate.current.as_mut().unwrap().channel = Some("beta");
+            candidate.permitted.as_mut().unwrap().channel = Some("release");
+            candidate.compatible = candidate.current.clone();
+            candidate.compatible_matches_release_policy = Some(false);
+            let report = report(vec![candidate]);
+            let before = serde_json::to_value(&report).unwrap();
+            let output = render_findings(&report, false);
+            assert_eq!(
+                output.contains("Your settings choose an earlier published artifact."),
+                earlier,
+                "{output}"
+            );
+            assert!(output.contains("0.1 -> 99.0"), "{output}");
+            assert_eq!(serde_json::to_value(&report).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn pinned_alternative_summary_counts_exact_selections_not_equal_labels() {
+        let mut held = row();
+        held.current.as_mut().unwrap().version = Some("same label".into());
+        held.permitted.as_mut().unwrap().version = Some("same label".into());
+        held.compatible = Some(observed("VersionB", Some("same label")));
+        let report = report(vec![held]);
+        let before = serde_json::to_value(&report).unwrap();
+        let details = render_findings(&report, true);
+        assert!(details.contains("modrinth:ProjectA@VersionA"));
+        assert!(details.contains("modrinth:ProjectA@VersionB"));
+        assert_eq!(before["summary"]["held"], 1);
+        assert_eq!(before["summary"]["change_available"], 0);
+        let plain = render_findings(&report, false);
+        assert!(
+            plain.contains("Observed Minecraft/loader alternatives: 1"),
+            "{plain}"
+        );
+        assert_eq!(serde_json::to_value(&report).unwrap(), before);
+    }
+
     #[test]
     fn selected_pin_has_a_concise_complete_answer() {
         let report = report(vec![row()]);

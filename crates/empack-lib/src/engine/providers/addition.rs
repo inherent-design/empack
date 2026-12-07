@@ -578,12 +578,24 @@ fn normalize(
                     .join(", ")
             );
             let mut chosen = Vec::new();
+            let select_file = |selector: &str| {
+                selected
+                    .resolution
+                    .file_for_selector(selector)
+                    .map_err(|error| {
+                        super::problem::file_binding_error(
+                            error,
+                            key,
+                            &selected.resolution.pin,
+                            selector,
+                            false,
+                            declared,
+                        )
+                    })
+            };
             match policy {
                 ProviderFiles::Primary | ProviderFiles::PrimaryPlaced(_) => {
-                    chosen.push((
-                        "primary".to_owned(),
-                        selected.resolution.file_for_selector("primary")?,
-                    ));
+                    chosen.push(("primary".to_owned(), select_file("primary")?));
                 }
                 ProviderFiles::All => {
                     chosen.extend(declared.iter().map(|f| (f.filename.clone(), f)))
@@ -591,7 +603,7 @@ fn normalize(
                 ProviderFiles::Placed(placements) => {
                     ensure!(!placements.is_empty(), "No provider file roles selected");
                     for role in placements.keys() {
-                        chosen.push((role.clone(), selected.resolution.file_for_selector(role)?));
+                        chosen.push((role.clone(), select_file(role)?));
                     }
                 }
                 ProviderFiles::Named(names) => {
@@ -600,7 +612,17 @@ fn normalize(
                         let file = declared
                             .iter()
                             .find(|file| &file.filename == name)
-                            .context("Selected provider file is missing")?;
+                            .context("Selected provider file is missing")
+                            .map_err(|error| {
+                                super::problem::file_binding_error(
+                                    error,
+                                    key,
+                                    &selected.resolution.pin,
+                                    name,
+                                    true,
+                                    declared,
+                                )
+                            })?;
                         chosen.push((name.clone(), file));
                     }
                 }

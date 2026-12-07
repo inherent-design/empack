@@ -213,6 +213,25 @@ pub enum AssessmentCategory {
     Conflicted,
 }
 impl DependencyAssessment {
+    /// Only actual publication observations establish chronology. Labels and
+    /// opaque IDs, missing dates, and contradictory dates for one selection do not.
+    pub(crate) fn selects_earlier_publication(&self) -> bool {
+        let Some((current, permitted)) = self.current.as_ref().zip(self.permitted.as_ref()) else {
+            return false;
+        };
+        if current.same_selection(permitted) {
+            return false;
+        }
+        let date = |value: &ObservedVersion| {
+            value.published_at.as_deref().and_then(|value| {
+                time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
+                    .ok()
+            })
+        };
+        date(current)
+            .zip(date(permitted))
+            .is_some_and(|(current, permitted)| permitted < current)
+    }
     pub fn category(&self) -> AssessmentCategory {
         if self.reasons == [UpdateReason::ManualSource] {
             AssessmentCategory::Manual
@@ -236,6 +255,19 @@ impl DependencyAssessment {
     }
 }
 impl UpdateAssessment {
+    /// Rows with a distinct observed Minecraft/loader selection, independent of
+    /// pins. This does not count proposed changes or every possible alternative.
+    pub(crate) fn observed_alternatives(&self) -> usize {
+        self.dependencies
+            .iter()
+            .filter(|row| {
+                row.current
+                    .as_ref()
+                    .zip(row.compatible.as_ref())
+                    .is_some_and(|(current, compatible)| !current.same_selection(compatible))
+            })
+            .count()
+    }
     /// Disjoint row counts; observation labels and timestamps do not change identity.
     pub fn summary(&self) -> AssessmentSummary {
         let mut summary = AssessmentSummary::default();
