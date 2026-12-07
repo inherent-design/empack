@@ -77,7 +77,15 @@ def check(root, attempt, environment, checked, sha256):
     bend_version = checked([tools["bend"]["path"], "--help"], attempt, "bend-version", environment)
     if not bend_version.startswith(f'Bend {pin["bend"]}:'):
         raise ValueError("Bend does not match spec/toolchain.json")
-    worker = dict(environment, LEAN_PATH=str(attempt))
+    # Bend's proven kernel invokes `lean` itself. Bind that child lookup to the
+    # same admitted Lean executable, even when LEAN is absolute and PATH lacks it
+    # or names another installation. Do not change the caller's environment.
+    worker = dict(environment, LEAN_PATH=str(attempt),
+                  PATH=str(Path(tools["lean"]["path"]).parent) + os.pathsep
+                  + environment.get("PATH", os.defpath))
+    child_lean = shutil.which("lean", path=worker["PATH"])
+    if not child_lean or Path(child_lean).resolve() != Path(tools["lean"]["path"]):
+        raise ValueError("Bend kernel must resolve the admitted Lean executable on its child PATH")
     module = attempt / "spec/subscription/Contract.olean"
     module.parent.mkdir(parents=True)
     checked([tools["lean"]["path"], "-DwarningAsError=true", "-o", str(module),

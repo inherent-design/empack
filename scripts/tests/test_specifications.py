@@ -1,6 +1,7 @@
 """Protect formal-result admission against missing, mistyped, and changed data."""
 import copy
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -8,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from verification.specifications import cases, compare
+from verification import specifications
 from verification import publication_specification as publication
 from verification import storage_budget_specification as budget
 from verification import dependency_specification as dependency
@@ -15,6 +17,54 @@ from verification import association_specification as association
 
 
 class SpecificationEvidence(unittest.TestCase):
+    def test_bend_kernel_resolves_the_admitted_lean_without_ambient_toolchain(self):
+        root = Path(__file__).resolve().parents[2]
+        pin = json.loads((root / "spec/toolchain.json").read_text())
+        original_path = os.environ.get("PATH")
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            suffix = ".exe" if os.name == "nt" else ""
+            lean = work / "selected" / ("lean" + suffix)
+            bend = work / "bend" / ("bend" + suffix)
+            ambient = work / "ambient" / ("lean" + suffix)
+            for path in (lean, bend, ambient):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"tool identity fixture")
+                path.chmod(0o755)
+            environment = {"LEAN": str(lean), "BEND": str(bend),
+                           "PATH": str(ambient.parent)}
+            attempt = work / "attempt"
+            attempt.mkdir()
+
+            class ObservedKernelEnvironment(Exception):
+                pass
+
+            def checked(command, at, label, child_environment):
+                if label == "lean-version":
+                    return f'Lean (version {pin["lean"]["version"]}, fixture)'
+                if label == "bend-version":
+                    return f'Bend {pin["bend"]}: fixture'
+                if label == "bend-laws":
+                    resolved = specifications.shutil.which(
+                        "lean", path=child_environment["PATH"])
+                    self.assertIsNotNone(resolved)
+                    self.assertEqual(Path(resolved).resolve(), lean.resolve())
+                    self.assertEqual(child_environment["LEAN_PATH"], str(attempt))
+                    self.assertIn(str(ambient.parent),
+                                  child_environment["PATH"].split(os.pathsep))
+                    raise ObservedKernelEnvironment
+                self.assertEqual(label, "lean-laws")
+                return ""
+
+            with self.assertRaises(ObservedKernelEnvironment):
+                specifications.check(root, attempt, environment, checked, lambda _: "fixture")
+            renamed = lean.with_name("renamed-lean" + suffix)
+            lean.rename(renamed)
+            environment["LEAN"] = str(renamed)
+            with self.assertRaisesRegex(ValueError, "Bend kernel must resolve the admitted Lean"):
+                specifications.check(root, attempt, environment, checked, lambda _: "fixture")
+        self.assertEqual(os.environ.get("PATH"), original_path)
+
     def test_association_fixtures_keep_canonical_and_scratch_roles_separate(self):
         source = Path(__file__).resolve().parents[2] / "spec/publication/association-cases.json"
         rows = association.cases(source)
