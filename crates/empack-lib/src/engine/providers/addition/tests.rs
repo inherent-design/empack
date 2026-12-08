@@ -1471,14 +1471,17 @@ async fn required_selection_failure_keeps_the_parent_edge_and_attempted_filters(
         limits(),
     )
     .await;
-    let OperationOutcome::Completed(Err(error)) = &*outcome else {
+    let OperationOutcome::Completed(Err(error)) = Arc::try_unwrap(outcome)
+        .ok()
+        .expect("Retired lookup outcome")
+    else {
         panic!("An unavailable required compatible selection was admitted")
     };
     assert!(matches!(
         error.downcast_ref::<CatalogError>(),
         Some(CatalogError::NoCompatibleSelection)
     ));
-    let diagnostic = Diagnostic::from_error(error, DiagnosticPhase::Preparation);
+    let diagnostic = Diagnostic::from_error(&error, DiagnosticPhase::Preparation);
     let object = diagnostic
         .object
         .as_deref()
@@ -1507,7 +1510,12 @@ async fn required_selection_failure_keeps_the_parent_edge_and_attempted_filters(
     assert_eq!(lookup.game_versions, ["1.20.1"]);
     assert_eq!(lookup.loader, "fabric");
     assert_eq!(lookup.releases, "prefer-stable");
-    let human = crate::application::diagnostics::message(error);
+    let reported = crate::application::diagnostics::lookup_context(
+        error,
+        "Could not resolve the requested dependencies".into(),
+        false,
+    );
+    let human = crate::application::diagnostics::message(&reported);
     assert!(
         human.contains("Required: modrinth:project2\n    From: modrinth:project1@version1"),
         "{human}"

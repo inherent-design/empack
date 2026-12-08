@@ -3,6 +3,37 @@ use crate::engine::instance::{InstanceAction, InstanceConflicts};
 use crate::terminal::display_line;
 
 #[derive(Debug)]
+struct LookupFailureContext {
+    message: String,
+    cause_frames: Option<usize>,
+    independent: bool,
+}
+impl std::fmt::Display for LookupFailureContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)?;
+        if self.independent {
+            f.write_str("; --continue-independent cannot skip a failed lookup")?;
+        }
+        Ok(())
+    }
+}
+impl std::error::Error for LookupFailureContext {}
+pub(crate) fn lookup_context(
+    error: anyhow::Error,
+    message: String,
+    independent: bool,
+) -> anyhow::Error {
+    // Rewrapping must not authorize shortening an earlier failure again: it
+    // may already carry another owner's terminal or retirement context.
+    let cause_frames = (!error.is::<LookupFailureContext>()).then(|| error.chain().count());
+    error.context(LookupFailureContext {
+        message,
+        cause_frames,
+        independent,
+    })
+}
+
+#[derive(Debug)]
 pub(crate) struct ReportedCheckFailure {
     pub instance: bool,
     pub cause_frames: usize,
@@ -155,6 +186,12 @@ fn required_selection(error: &anyhow::Error) -> Option<String> {
         diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase, RecoveryClassification},
         providers::CatalogError,
     };
+    let context = error.downcast_ref::<LookupFailureContext>()?;
+    // Only this owner's lookup context can be shortened. A later failure is
+    // independent evidence, even when its inner cause is still a missing version.
+    if error.chain().count() != context.cause_frames? + 1 {
+        return None;
+    }
     let diagnostic = error.downcast_ref::<Diagnostic>()?;
     let required = diagnostic.required_dependency.as_ref()?;
     if diagnostic.code != DiagnosticCode::DependencyResolutionRequired
@@ -167,6 +204,7 @@ fn required_selection(error: &anyhow::Error) -> Option<String> {
             error.downcast_ref::<CatalogError>(),
             Some(CatalogError::NoCompatibleSelection)
         )
+        || !diagnostic.runtime_failures.is_empty()
         || error.is::<crate::engine::publication::RecoveryLocation>()
     {
         return None;
@@ -186,14 +224,18 @@ fn required_selection(error: &anyhow::Error) -> Option<String> {
         "any" => "all release channels",
         value => value,
     };
-    Some(format!(
+    let mut text = format!(
         "Could not resolve dependencies: a required dependency has no compatible version\n\nRequired: {}\n    From: {}\n    Expected: {} | {} | {}\n    Received: None compatible",
         display_line(&required.required),
         display_line(&required.from),
         display_line(&required.game_versions.join(", ")),
         display_line(loader),
         display_line(releases)
-    ))
+    );
+    if context.independent {
+        text.push_str("\n\nFailed lookups cannot be skipped with --continue-independent.");
+    }
+    Some(text)
 }
 
 #[cfg(test)]
@@ -248,12 +290,13 @@ mod tests {
             releases: "stable-and-beta".into(),
         });
         let machine = serde_json::to_value(&diagnostic).unwrap();
-        let error = anyhow::Error::new(CatalogError::NoCompatibleSelection)
-            .context(diagnostic.clone())
-            .context(
-                "Some dependency checks could not finish; no complete update proposal is available",
-            )
-            .context("Could not resolve the requested dependencies");
+        let error = lookup_context(
+            anyhow::Error::new(CatalogError::NoCompatibleSelection)
+                .context(diagnostic.clone())
+                .context("Some dependency checks could not finish; no complete update proposal is available"),
+            "Could not resolve the requested dependencies".into(),
+            false,
+        );
         let code = crate::application::classify_error(&error);
         let text = message(&error);
         assert_eq!(
@@ -265,6 +308,51 @@ mod tests {
             machine
         );
         assert_eq!(crate::application::classify_error(&error), code);
+
+        let later = error.context("Terminal restoration failed after the dependency lookup");
+        assert!(
+            message(&later).contains("Terminal restoration failed after the dependency lookup"),
+            "{}",
+            message(&later)
+        );
+        assert_eq!(crate::application::classify_error(&later), code);
+        let rewrapped = lookup_context(later, "Another dependency lookup failed".into(), false);
+        assert!(
+            message(&rewrapped).contains("Terminal restoration failed after the dependency lookup")
+        );
+        assert_eq!(crate::application::classify_error(&rewrapped), code);
+
+        let independent = lookup_context(
+            anyhow::Error::new(CatalogError::NoCompatibleSelection).context(diagnostic.clone()),
+            "Could not resolve the requested dependencies".into(),
+            true,
+        );
+        assert!(message(&independent).contains("Required: modrinth:Child001"));
+        assert!(message(&independent).contains("cannot be skipped with --continue-independent"));
+        let mut retirement = diagnostic.clone();
+        retirement.runtime_failures.push(RuntimeFailure {
+            phase: RuntimeFailurePhase::Retirement,
+            code: "panicked".into(),
+        });
+        let retirement =
+            anyhow::Error::new(CatalogError::NoCompatibleSelection).context(retirement);
+        let retirement_code = crate::application::classify_error(&retirement);
+        assert_eq!(retirement_code, crate::application::EmpackExitCode::General);
+        let retirement = lookup_context(
+            retirement,
+            "Could not resolve the requested dependencies".into(),
+            false,
+        );
+        let text = message(&retirement);
+        assert!(
+            text.contains("Worker retirement failure: panicked"),
+            "{text}"
+        );
+        assert!(!text.contains("Received: None compatible"), "{text}");
+        assert_eq!(
+            crate::application::classify_error(&retirement),
+            retirement_code
+        );
 
         let timeout = anyhow::Error::new(CatalogError::Deadline)
             .context(diagnostic.clone())

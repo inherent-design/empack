@@ -686,7 +686,7 @@ pub(super) fn provider_failure(
         error.downcast_ref::<crate::engine::acquisition::TransferError>(),
         Some(crate::engine::acquisition::TransferError::Deadline)
     );
-    let mut context = if deadline {
+    let context = if deadline {
         format!(
             "Dependency lookup exceeded its {}-second limit; retry with a larger --net-timeout",
             timeout.as_secs()
@@ -694,10 +694,7 @@ pub(super) fn provider_failure(
     } else {
         "Could not resolve the requested dependencies".into()
     };
-    if independent {
-        context.push_str("; --continue-independent cannot skip a failed lookup");
-    }
-    error.context(context)
+    crate::application::diagnostics::lookup_context(error, context, independent)
 }
 
 fn identity_label(identity: &empack_core::model::ResolvedIdentity) -> String {
