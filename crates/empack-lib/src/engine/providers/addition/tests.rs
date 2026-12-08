@@ -1498,6 +1498,21 @@ async fn required_selection_failure_keeps_the_parent_edge_and_attempted_filters(
         diagnostic.observed.as_deref(),
         Some("no-compatible-selection")
     );
+    let lookup = diagnostic
+        .required_dependency
+        .as_ref()
+        .expect("Missing structured lookup facts");
+    assert_eq!(lookup.required, "modrinth:project2");
+    assert_eq!(lookup.from, "modrinth:project1@version1");
+    assert_eq!(lookup.game_versions, ["1.20.1"]);
+    assert_eq!(lookup.loader, "fabric");
+    assert_eq!(lookup.releases, "prefer-stable");
+    let human = crate::application::diagnostics::message(error);
+    assert!(
+        human.contains("Required: modrinth:project2\n    From: modrinth:project1@version1"),
+        "{human}"
+    );
+    assert!(human.contains("Received: None compatible"), "{human}");
     assert_eq!(original.intent(), before.intent());
     assert_eq!(original.lock(), before.lock());
     assert_eq!(governor.status().reserved, ResourceRequest::default());

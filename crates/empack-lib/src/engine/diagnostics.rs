@@ -69,12 +69,23 @@ pub struct RuntimeFailure {
 /// Values are optional when the failing boundary cannot establish them. This envelope
 /// never copies an arbitrary error message or download locator into serializable evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequiredDependencyLookup {
+    pub required: String,
+    pub from: String,
+    pub game_versions: Vec<String>,
+    pub loader: String,
+    pub releases: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub code: DiagnosticCode,
     pub phase: DiagnosticPhase,
     pub object: Option<String>,
     pub expected: Option<String>,
     pub observed: Option<String>,
+    /// Structured request facts for human presentation; legacy diagnostic fields remain intact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_dependency: Option<RequiredDependencyLookup>,
     /// Exact logical keys from the typed refusal, never provider titles or locators.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_selections: Vec<String>,
@@ -178,6 +189,7 @@ impl Diagnostic {
             object: None,
             expected: None,
             observed: None,
+            required_dependency: None,
             related_selections: Vec::new(),
             runtime_failures: Vec::new(),
             recovery: RecoveryClassification::Unclassified,

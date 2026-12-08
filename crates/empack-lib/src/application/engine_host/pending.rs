@@ -45,7 +45,12 @@ pub(in crate::application) async fn dispatch(
 ) -> Result<()> {
     let view = report(session).await?;
     match command {
-        PendingCommand::List { json } => show(session, &view, json, false),
+        PendingCommand::List { json } => show(
+            session,
+            &view,
+            json,
+            session.config().app_config().details && !session.config().app_config().no_details,
+        ),
         PendingCommand::Show { id, json } => {
             let selected = view.select(&id)?.clone();
             show(

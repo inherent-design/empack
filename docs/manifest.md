@@ -90,14 +90,14 @@ This manifest fragment chooses the project preference and one dependency overrid
 
 ```yaml
 dependency-policy:
-  releases: prefer-stable
+  releases: stable-and-beta
 dependencies:
   experimental:
     source: modrinth:PROJECT_ID
     releases: any
 ```
 
-`prefer-stable` is the default. `stable-only` excludes provider-classified prereleases; `any` gives them equal preference. These labels describe provider classifications, not a guarantee that a mod works. Preferences govern new automatic choices; changing them does not certify or refresh every retained or exact-pinned selection. Implicit required dependencies use the project preference. `--release-policy` on update or migration overrides preferences for that operation without rewriting authored policy. Exact pins remain exact regardless of project preference. A pinned dependency cannot also declare its own release preference.
+Newly initialized packs explicitly use `stable-and-beta`: stable and beta releases have equal priority, and the newest eligible version wins; alpha releases are excluded. Use `any` to include alpha releases with equal priority. Existing manifests that omit the policy keep the legacy `prefer-stable` meaning, which prefers stable releases but can fall back to beta or alpha. Explicit `prefer-stable`, `stable-only`, and `any` settings keep their previous meaning. `stable-only` excludes provider-classified prereleases. These labels describe provider classifications, not a guarantee that a mod works. Preferences govern new automatic choices; changing them does not certify or refresh every retained or exact-pinned selection. Implicit required dependencies use the project preference. `--release-policy` on update or migration overrides preferences for that operation without rewriting authored policy. Exact pins remain exact regardless of project preference. A pinned dependency cannot also declare its own release preference.
 
 ## Integration and outputs
 

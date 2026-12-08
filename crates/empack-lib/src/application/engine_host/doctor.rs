@@ -52,7 +52,12 @@ fn failure(report: &mut DoctorReport, error: &anyhow::Error) {
     report.java.diagnostic = Some(Diagnostic::from_error(error, DiagnosticPhase::Verification));
 }
 /// Default inspection finds tools only; an explicit Java or Minecraft selection requests execution.
-pub(in crate::application) async fn inspect(session: &dyn Session, args: DoctorArgs) -> Result<()> {
+pub(in crate::application) async fn inspect(
+    session: &dyn Session,
+    mut args: DoctorArgs,
+) -> Result<()> {
+    args.details = (args.details || session.config().app_config().details)
+        && !session.config().app_config().no_details;
     ensure!(
         !(args.json && args.details),
         "Choose --json or --details, not both"
@@ -256,7 +261,7 @@ fn render(report: &DoctorReport, details: bool) -> String {
             lines.push("Use doctor --java PATH to probe a tool, or --minecraft VERSION to check the Java found on PATH against empack's policy.".into());
         }
     } else {
-        lines.push("Call with --details for more information".into());
+        lines.push("Use --details for more information.".into());
     }
     lines.join("\n")
 }

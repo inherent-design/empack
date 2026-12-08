@@ -3,8 +3,14 @@ use crate::application::labels;
 use crate::engine::api::{AdoptObservedPreview, AdoptionResolution};
 use empack_core::{digest::ExpectedDigest, model::AcquisitionSpec};
 
-pub(super) fn describe(view: &AdoptObservedPreview, mut emit: impl FnMut(String)) {
+pub(super) fn describe(view: &AdoptObservedPreview, details: bool, mut emit: impl FnMut(String)) {
     for selection in &view.selections {
+        if !details && let Some(lines) = content_changes(selection) {
+            for line in lines {
+                emit(line);
+            }
+            continue;
+        }
         emit(format!("Dependency record: {}", selection.key.as_str()));
         if let Some(before) = &selection.before {
             describe_resolution("Before", before, &mut emit);
@@ -12,6 +18,91 @@ pub(super) fn describe(view: &AdoptObservedPreview, mut emit: impl FnMut(String)
             emit("Before: not recorded".into());
         }
         describe_resolution("After", &selection.after, &mut emit);
+    }
+}
+/// Collapse ordinary byte adoption only when every other recorded fact is equal.
+/// Source, role, pin, requirement and coverage changes keep their complete comparison.
+fn content_changes(selection: &crate::engine::api::AdoptionSelection) -> Option<Vec<String>> {
+    let before = selection.before.as_ref()?;
+    let after = &selection.after;
+    let a = &before.dependency;
+    let b = &after.dependency;
+    if before.coverage != after.coverage
+        || before.required != after.required
+        || a.title != b.title
+        || a.kind != b.kind
+        || a.identity != b.identity
+        || a.selected != b.selected
+        || a.source_selector != b.source_selector
+        || a.incompatibilities != b.incompatibilities
+        || a.files.as_slice().len() != b.files.as_slice().len()
+        || !a
+            .files
+            .as_slice()
+            .iter()
+            .zip(b.files.as_slice())
+            .all(|(a, b)| {
+                a.slot == b.slot
+                    && a.acquisition == b.acquisition
+                    && a.provenance == b.provenance
+                    && a.placements == b.placements
+            })
+    {
+        return None;
+    }
+    let mut lines = vec![format!(
+        "Record existing files: {} (ID: {})",
+        b.title,
+        selection.key.as_str()
+    )];
+    for (before, after) in a.files.as_slice().iter().zip(b.files.as_slice()) {
+        if before.expected == after.expected {
+            continue;
+        }
+        for placement in after.placements.as_slice() {
+            lines.push(format!(
+                "    File: {} ({})",
+                placement.destination.relative().as_str(),
+                labels::layer(placement.layer)
+            ));
+        }
+        lines.push(format!(
+            "    Content assertions: {} -> {}",
+            content_assertions(&before.expected),
+            content_assertions(&after.expected)
+        ));
+    }
+    if lines.len() == 1 {
+        lines.push("    Recorded content and settings already match.".into());
+    }
+    lines.push(format!(
+        "    Dependency information: {}",
+        labels::coverage(after.coverage)
+    ));
+    Some(lines)
+}
+fn content_assertions(value: &empack_core::model::ExpectedContent) -> String {
+    let size = value
+        .size
+        .map(|size| format!("{size} bytes"))
+        .unwrap_or_else(|| "size not recorded".into());
+    let digest = value
+        .accepted_observation
+        .as_ref()
+        .map(|id| ExpectedDigest::Sha256(*id.bytes()))
+        .or_else(|| {
+            value
+                .digests
+                .as_ref()
+                .and_then(|digests| digests.values().last().cloned())
+        });
+    match digest {
+        Some(digest) => format!(
+            "{size}; {} prefix {}",
+            digest.algorithm().name(),
+            &digest.hex()[..12]
+        ),
+        None => format!("{size}; checksum not recorded"),
     }
 }
 fn describe_resolution(label: &str, value: &AdoptionResolution, emit: &mut impl FnMut(String)) {
@@ -259,6 +350,34 @@ mod tests {
         assert!(!text.contains("token=secret"));
         assert!(text.contains("Before file"));
         assert!(text.contains("After file"));
+        assert!(
+            content_changes(&selection).is_none(),
+            "Changed pins, requirements and coverage must retain their full comparison"
+        );
+        let mut bytes_only = selection.clone();
+        bytes_only.after = before.clone();
+        let mut files = bytes_only.after.dependency.files.as_slice().to_vec();
+        files[0].expected = selection.after.dependency.files.as_slice()[0]
+            .expected
+            .clone();
+        bytes_only.after.dependency.files = NonEmpty::new(files).unwrap();
+        let compact = content_changes(&bytes_only).unwrap().join("\n");
+        assert!(compact.contains("mods/selected.jar"), "{compact}");
+        assert!(
+            compact
+                .contains("7 bytes; checksum not recorded -> 27 bytes; sha256 prefix 070707070707"),
+            "{compact}"
+        );
+        assert_eq!(
+            compact
+                .matches("Dependency information: not recorded")
+                .count(),
+            1
+        );
+        assert!(
+            !compact.contains("Before version: not recorded")
+                && !compact.contains("After version: not recorded")
+        );
     }
     #[test]
     fn download_locations_hide_credentials_paths_and_signed_queries() {

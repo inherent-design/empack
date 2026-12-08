@@ -110,7 +110,7 @@ async fn clean_selected(
             let view = prepared.view().clean().context("Missing cleanup preview")?;
             show_changes(session, &view.files)?;
             session.display().status().info(&format!(
-                "Remove {} bytes of build artifacts; keep the committed operation receipt",
+                "Remove {} logical bytes of build artifacts; keep the committed operation receipt",
                 view.removed_bytes
             ));
             if !view.files.changes().is_empty() {

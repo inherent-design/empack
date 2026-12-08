@@ -149,16 +149,18 @@ async fn latest_archive_selection_is_deterministic_and_release_policy_is_explici
             json!([
                 mr("Old00001", "release", "2025-01-01T00:00:00Z"),
                 mr("Beta0003", "beta", "2025-03-01T00:00:00Z"),
+                mr("Alpha004", "alpha", "2025-04-01T00:00:00Z"),
                 mr("New00002", "release", "2025-02-01T00:00:00Z")
             ])
             .to_string(),
         )
-        .expect(3)
+        .expect(4)
         .create_async()
         .await;
     for (policy, expected) in [
         (ReleasePolicy::PreferStable, "New00002"),
-        (ReleasePolicy::Any, "Beta0003"),
+        (ReleasePolicy::Any, "Alpha004"),
+        (ReleasePolicy::StableAndBeta, "Beta0003"),
         (ReleasePolicy::StableOnly, "New00002"),
     ] {
         let (outcome, governor) = run(

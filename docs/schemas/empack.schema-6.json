@@ -123,7 +123,8 @@
       "properties": {
         "releases": {
           "$ref": "#/$defs/releases",
-          "default": "prefer-stable"
+          "default": "prefer-stable",
+          "description": "Omission preserves the legacy prefer-stable policy. Newly initialized packs explicitly select stable-and-beta."
         }
       },
       "required": [],
@@ -212,6 +213,7 @@
     },
     "releases": {
       "enum": [
+        "stable-and-beta",
         "stable-only",
         "prefer-stable",
         "any"

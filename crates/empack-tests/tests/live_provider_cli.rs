@@ -116,9 +116,9 @@ fn live_cli_pty_search_requires_choice_and_approval() {
             console.send_line(if approve { "y" } else { "n" }).unwrap();
             console
                 .expect(Regex(if approve {
-                    "Recorded [0-9]+ dependenc(y|ies)"
+                    "Added [0-9]+ dependenc(y|ies)"
                 } else {
-                    "Addition not applied"
+                    "Addition cancelled\\."
                 }))
                 .unwrap();
         } else {
@@ -446,7 +446,7 @@ fn live_cli_complete_groups_report_partial_add_and_update() {
         String::from_utf8_lossy(&partial_add.stdout),
         String::from_utf8_lossy(&partial_add.stderr)
     );
-    assert!(add_text.contains("Recorded 1 dependency"), "{add_text}");
+    assert!(add_text.contains("Added 1 dependency"), "{add_text}");
     assert!(
         add_text.contains("Addition completed only part of its displayed effects"),
         "{add_text}"

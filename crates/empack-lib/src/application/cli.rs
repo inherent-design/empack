@@ -9,14 +9,20 @@ mod help;
 /// Provider version stability policy, independent of a published pack channel.
 #[derive(Debug, Clone, Copy, Default, clap::ValueEnum)]
 pub enum CliReleasePolicy {
-    StableOnly,
+    /// Newest compatible stable or beta release; exclude alpha
     #[default]
+    StableAndBeta,
+    /// Provider-classified stable releases only
+    StableOnly,
+    /// Legacy preference: stable first, with beta or alpha as fallback
     PreferStable,
+    /// Stable, beta, and alpha with equal preference
     Any,
 }
 impl From<CliReleasePolicy> for crate::engine::providers::ReleasePolicy {
     fn from(value: CliReleasePolicy) -> Self {
         match value {
+            CliReleasePolicy::StableAndBeta => Self::StableAndBeta,
             CliReleasePolicy::StableOnly => Self::StableOnly,
             CliReleasePolicy::PreferStable => Self::PreferStable,
             CliReleasePolicy::Any => Self::Any,
@@ -232,8 +238,11 @@ pub struct UpdateArgs {
     #[arg(long, conflicts_with_all = ["apply", "details"])]
     pub json: bool,
     /// Include catalog observations and exact version information
-    #[arg(long)]
+    #[arg(skip)]
     pub details: bool,
+    /// Include routine same-version held entries, also when details are shown
+    #[arg(long)]
+    pub held: bool,
     /// Hide progress on stderr
     #[arg(long)]
     pub quiet: bool,
@@ -812,10 +821,10 @@ pub struct CheckArgs {
     #[arg(long)]
     pub online: bool,
     /// Include successful checks and all unverified evidence
-    #[arg(long, conflicts_with = "json")]
+    #[arg(skip)]
     pub details: bool,
     /// Emit a structured report, including useful findings before a failed check
-    #[arg(long)]
+    #[arg(long, conflicts_with = "details")]
     pub json: bool,
     /// Hide temporary progress
     #[arg(long)]
@@ -826,10 +835,10 @@ pub struct CheckArgs {
 #[derive(Debug, Clone, Default, Args)]
 pub struct InstanceCheckArgs {
     /// Show successful checks and player-owned entries
-    #[arg(long, conflicts_with = "json")]
+    #[arg(skip)]
     pub details: bool,
     /// Emit one structured report, including useful findings before failure
-    #[arg(long)]
+    #[arg(long, conflicts_with = "details")]
     pub json: bool,
     /// Hide temporary progress
     #[arg(long)]
@@ -846,10 +855,10 @@ pub struct DoctorArgs {
     #[arg(long)]
     pub minecraft: Option<String>,
     /// Include executable/build information and native capability details
-    #[arg(long, conflicts_with = "json")]
+    #[arg(skip)]
     pub details: bool,
     /// Emit a structured host report, including unsuccessful requested checks
-    #[arg(long)]
+    #[arg(long, conflicts_with = "details")]
     pub json: bool,
     /// Hide temporary probe progress
     #[arg(long)]
@@ -1935,6 +1944,37 @@ mod tests {
         assert_eq!(args.targets, vec!["prism"]);
         assert_eq!(args.downloads_dir.as_deref(), Some("/tmp/from-env"));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn global_detail_controls_preserve_update_selection_and_json_conflicts() {
+    for args in [
+        vec!["empack", "--details", "update", "--all", "--held"],
+        vec!["empack", "update", "--all", "--held", "--details"],
+    ] {
+        let cli = Cli::try_parse_from(args).unwrap();
+        assert!(cli.config.details);
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Update(UpdateArgs {
+                all: true,
+                held: true,
+                ..
+            }))
+        ));
+    }
+    for args in [
+        vec!["empack", "update", "--all", "--details", "--no-details"],
+        vec!["empack", "check", "--json", "--details"],
+        vec!["empack", "doctor", "--details", "--json"],
+        vec!["empack", "instance", "check", "--json", "--details"],
+    ] {
+        assert!(Cli::try_parse_from(args).is_err());
+    }
+    let cli = Cli::try_parse_from(["empack", "add", "a-pack.zip", "--no-details"]).unwrap();
+    assert!(cli.config.no_details);
+    assert!(!cli.config.details);
 }
 
 #[cfg(test)]

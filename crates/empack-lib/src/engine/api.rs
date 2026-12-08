@@ -99,7 +99,7 @@ pub use project_change::{
     ReplacementSummary,
 };
 pub use removal::{RemovalSelection, RemovalSelector, RemovePreview, RemoveReceipt, RemoveRequest};
-pub use synchronization::{SyncPreview, SyncReceipt, SyncRequest};
+pub use synchronization::{SelectionIntentChange, SyncPreview, SyncReceipt, SyncRequest};
 static NEXT_PLAN: AtomicU64 = AtomicU64::new(1);
 
 /// In-process identity for one immutable captured plan; deliberately not deserializable.

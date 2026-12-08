@@ -5,6 +5,17 @@ use empack_core::java::JavaPolicy;
 pub(super) fn choose(session: &dyn Session, game: &str, explicit: Option<u16>) -> Result<u16> {
     let policy = JavaPolicy::for_game(game);
     let status = session.display().status();
+    if explicit.is_some() {
+        let selected = policy.select(explicit)?;
+        if policy.supported().is_none() {
+            status.warning(&format!(
+                "Java requirements are not known for Minecraft {game}. Java {selected} selected; compatibility still needs checking."
+            ));
+        } else if session.config().app_config().details {
+            status.info(&format!("Java {selected} selected for this pack"));
+        }
+        return Ok(selected);
+    }
     if let Some(majors) = policy.supported() {
         status.info(&format!(
             "Java {} recommended for Minecraft {game}. Supported majors: {}. Mods and loaders may have stricter requirements.",
@@ -15,11 +26,6 @@ pub(super) fn choose(session: &dyn Session, game: &str, explicit: Option<u16>) -
         status.warning(&format!(
             "Java requirements are not known for Minecraft {game}. Choose a version explicitly; compatibility still needs checking."
         ));
-    }
-    if explicit.is_some() {
-        let selected = policy.select(explicit)?;
-        status.info(&format!("Java {selected} selected for this pack"));
-        return Ok(selected);
     }
     if policy.supported().is_some_and(|majors| majors.len() == 1) {
         return policy.select(None).map_err(Into::into);

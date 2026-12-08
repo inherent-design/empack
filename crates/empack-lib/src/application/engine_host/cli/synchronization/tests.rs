@@ -148,6 +148,110 @@ async fn sync(root: &Path, base: &str, dry: bool) -> Result<()> {
 }
 
 #[tokio::test]
+async fn source_replacement_names_retained_old_content_before_synchronization() {
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path()).await;
+    fs::create_dir(root.path().join("project/seeds")).unwrap();
+    let mut intent = project(root.path()).intent().clone();
+    for name in ["old", "new"] {
+        fs::write(root.path().join(format!("project/seeds/{name}.toml")), name).unwrap();
+        intent.roots.clear();
+        intent.roots.insert(
+            DependencyKey::parse(name).unwrap(),
+            DependencyIntent {
+                releases: None,
+                source: SourceIntent::Local(
+                    PortableRelPath::parse(
+                        &format!("seeds/{name}.toml"),
+                        PathSyntax::ProjectContent,
+                    )
+                    .unwrap(),
+                ),
+                kind: ContentKind::Config,
+                selection: DependencySelection::Automatic,
+                placement: placed(&format!("config/{name}.toml")),
+                requirements: required(),
+            },
+        );
+        write_intent(root.path(), &intent);
+        let (session, messages) = session(root.path(), false).record_status_messages();
+        synchronize_with_services(
+            &session,
+            true,
+            services("http://127.0.0.1:9"),
+            RuntimeCatalog::for_loopback_tests("http://127.0.0.1:9"),
+        )
+        .await
+        .unwrap();
+        let messages = messages.lock().unwrap();
+        let retained = messages
+            .iter()
+            .position(|message| message.contains("These files remain in builds"));
+        if name == "new" {
+            let retained = retained.expect("successful sync must disclose retained old content");
+            assert!(messages.iter().any(|message| message.contains("ID: old")));
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.contains("These files remain in builds"))
+            );
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.contains("empack remove ID"))
+            );
+            let publication = messages
+                .iter()
+                .position(|message| message.contains("Synchronization:"))
+                .unwrap();
+            assert!(retained < publication);
+            assert_eq!(
+                fs::read(root.path().join("project/pack/config/old.toml")).unwrap(),
+                b"old"
+            );
+            assert_eq!(
+                fs::read(root.path().join("project/pack/config/new.toml")).unwrap(),
+                b"new"
+            );
+            let current = project(root.path());
+            assert_eq!(current.intent(), &intent);
+            assert_eq!(current.lock().dependencies.len(), 2);
+            let old = DependencyKey::parse("old").unwrap();
+            let new = DependencyKey::parse("new").unwrap();
+            // Reporting absence of a known path must not grant deletion authority.
+            let removal = |project: &ResolvedProject| {
+                empack_core::removal::RemovalPlan::prepare(
+                    project,
+                    &NonEmpty::new(vec![old.clone()]).unwrap(),
+                    empack_core::removal::RemovalMode::RemoveContent,
+                )
+                .unwrap_err()
+            };
+            assert!(matches!(
+                removal(&current),
+                empack_core::removal::RemovalError::IncompleteEvidence(_)
+            ));
+            // Required libraries and cycles remain reachable; no warning calls them unused.
+            let mut lock = current.lock().clone();
+            lock.required_edges
+                .insert(new.clone(), BTreeSet::from([old.clone()]));
+            lock.required_edges
+                .insert(old.clone(), BTreeSet::from([new]));
+            let required =
+                ResolvedProject::validate(intent.clone(), lock, current.lock().intent_revision)
+                    .unwrap();
+            assert!(materialization::retained_without_required_path(&required).is_empty());
+            assert!(matches!(
+                removal(&required),
+                empack_core::removal::RemovalError::RequiredBy(_)
+            ));
+        } else {
+            assert!(retained.is_none(), "{messages:?}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn missing_and_changed_intent_resolve_local_bytes_without_losing_authored_source() {
     for missing_lock in [false, true] {
         let root = tempfile::tempdir().unwrap();

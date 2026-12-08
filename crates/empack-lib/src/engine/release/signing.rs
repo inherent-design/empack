@@ -23,7 +23,12 @@ pub(crate) fn read_keys(
     let mut keys = Vec::new();
     for file in files {
         cancel.check()?;
-        let resolved = std::fs::canonicalize(file)?;
+        let resolved = std::fs::canonicalize(file).with_context(|| {
+            format!(
+                "Could not open signing key {}",
+                crate::terminal::display_line(&file.display().to_string())
+            )
+        })?;
         ensure!(
             !resolved.starts_with(&root) && !resolved.starts_with(&source),
             "Signing keys must remain outside project and export roots"
@@ -44,8 +49,13 @@ pub(crate) fn read_keys(
             },
             cancel,
         )?;
-        let encoded = read_document_limited(&parent, &snapshot, name, 128, cancel)?
-            .context("Signing key is missing")?;
+        let encoded =
+            read_document_limited(&parent, &snapshot, name, 128, cancel)?.with_context(|| {
+                format!(
+                    "Signing key is missing: {}",
+                    crate::terminal::display_line(&file.display().to_string())
+                )
+            })?;
         let seed = super::decode_hex::<32>(
             std::str::from_utf8(&encoded)
                 .context("Signing key must be hexadecimal")?

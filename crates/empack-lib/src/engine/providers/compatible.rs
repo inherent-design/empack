@@ -107,6 +107,14 @@ pub(super) enum CatalogScanMode {
     Choose,
 }
 impl CatalogAssessment {
+    pub(super) fn project(&self) -> Option<&CanonicalProject> {
+        self._pages
+            .iter()
+            .flat_map(|page| &page.candidates)
+            .next()
+            .map(|candidate| &candidate.selected.resolution.project)
+    }
+
     /// Runtime-eligible observations from a complete bounded choice scan. An exact
     /// deliberate pin may override release preference, but never runtime admission.
     pub(super) fn choices(&self) -> Vec<SelectionObservation> {
@@ -702,7 +710,10 @@ fn parse_page(
         if compatible.as_ref().is_none_or(|previous| rank < previous.0) {
             compatible = Some((rank, observation.clone()));
         }
-        if matches!(mode, CatalogScanMode::Choose) {
+        if matches!(mode, CatalogScanMode::Choose)
+            && !(request.releases == ReleasePolicy::StableAndBeta
+                && channel == ReleaseChannel::Alpha)
+        {
             let preference = match (request.releases, channel) {
                 (
                     ReleasePolicy::PreferStable | ReleasePolicy::StableOnly,
@@ -716,6 +727,7 @@ fn parse_page(
             ));
         }
         let channel_rank = match (request.releases, channel) {
+            (ReleasePolicy::StableAndBeta, ReleaseChannel::Alpha) => continue,
             (ReleasePolicy::StableOnly, ReleaseChannel::Beta | ReleaseChannel::Alpha) => continue,
             (ReleasePolicy::PreferStable, ReleaseChannel::Beta | ReleaseChannel::Alpha) => 1,
             _ => 0,

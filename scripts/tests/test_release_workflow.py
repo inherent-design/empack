@@ -12,6 +12,23 @@ import unittest
 
 
 class ReleaseChannelContracts(unittest.TestCase):
+    def test_scheduled_native_consumers_wait_for_the_bootstrap_producer(self):
+        workflow = (Path(__file__).parents[2] / ".github/workflows/live-compatibility.yml").read_text()
+        headers = list(re.finditer(r"^  ([\w-]+):\n", workflow, re.MULTILINE))
+        jobs = {
+            match[1]: workflow[match.end():headers[index + 1].start() if index + 1 < len(headers) else len(workflow)]
+            for index, match in enumerate(headers)
+        }
+        self.assertIn("uses: ./.github/workflows/bootstrap.yml", jobs["bootstrap"])
+        for name, consumer in (("probes", "scripts/check-live-compatibility.py"),
+                               ("rolling-survey", "cargo build")):
+            with self.subTest(job=name):
+                body = jobs[name]
+                self.assertIn("needs: bootstrap", body)
+                self.assertIn("name: bootstrap-jar", body)
+                self.assertIn("path: bootstrap/target", body)
+                self.assertLess(body.index("name: bootstrap-jar"), body.index(consumer))
+
     def test_python_host_evidence_is_produced_and_forwarded_without_repeating_linux(self):
         root = Path(__file__).parents[2]
         pr = (root / ".github/workflows/pr-ci.yml").read_text()

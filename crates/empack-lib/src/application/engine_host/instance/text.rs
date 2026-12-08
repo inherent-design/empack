@@ -154,7 +154,7 @@ pub(super) fn offer_preview(release: &str, sequence: u64, dry_run: bool) -> Stri
         if dry_run {
             "Run without --dry-run and with --apply to accept the offer and prepare installation."
         } else {
-            "Call with --apply to accept the offer and prepare installation."
+            "Use --apply to accept the offer and prepare installation."
         },
     )
 }

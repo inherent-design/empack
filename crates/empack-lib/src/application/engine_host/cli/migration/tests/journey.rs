@@ -237,7 +237,7 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
             assert_eq!(snapshot(&project_dir), before_update);
             let headline = messages
                 .iter()
-                .position(|message| message == "Proposal: blocked; no changes applied")
+                .position(|message| message == "Update preview blocked.")
                 .unwrap();
             let findings = messages
                 .iter()
@@ -251,8 +251,11 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
             assert!(
                 messages
                     .iter()
-                    .any(|message| message.starts_with("Checked ")
-                        && message.contains("Declared incompatibility:")),
+                    .any(|message| message == "Declared incompatibilities:")
+                    && messages
+                        .iter()
+                        .any(|message| message.contains("conflicts with")
+                            && message.contains("RootMid1")),
                 "Independent catalog findings must survive candidate refusal: {messages:?}"
             );
             assert!(
@@ -338,7 +341,15 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
     let mut plans = Vec::new();
     // Structured preview, human preview and execution resolve the same frozen inputs.
     for (structured, dry) in [(true, true), (false, true), (false, false)] {
-        let (host, messages) = session(root.path(), dry).record_status_messages();
+        let host = session(root.path(), dry);
+        let mut config = host.config().app_config().clone();
+        // Verify both the concise default preview and the full approved detailed plan.
+        config.details = !structured && !dry;
+        let (host, messages) = host
+            .with_config(crate::application::session_mocks::MockConfigProvider::new(
+                config,
+            ))
+            .record_status_messages();
         let mut options = args();
         options.json = structured;
         let result = synchronization::synchronize_mode(
@@ -373,7 +384,7 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
                     message.starts_with("  before:") || message.starts_with("  after:")
                 })
                 .collect();
-            assert_eq!(rows.len(), 10, "{messages:?}");
+            assert_eq!(rows.len(), if dry { 0 } else { 10 }, "{messages:?}");
             for row in &rows {
                 assert!(
                     row.chars().all(|ch| !ch.is_control() && ch != '\u{202e}'),
@@ -384,9 +395,23 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
                 rows.iter()
                     .filter(|row| row.contains(PROVIDER_TITLE))
                     .count(),
-                2,
+                if dry { 0 } else { 2 },
                 "Ordinary Unicode titles must survive human reports: {rows:?}"
             );
+            if dry {
+                assert!(
+                    messages.iter().any(|message| message.contains("settings")
+                        && message.contains("manual compatibility")),
+                    "{messages:?}"
+                );
+                assert!(messages.iter().any(|message| message.contains("library1") && message.contains("retained")), "{messages:?}");
+                assert!(
+                    !messages
+                        .iter()
+                        .any(|message| message.contains("accepted: )")),
+                    "{messages:?}"
+                );
+            }
         }
         let reports: Vec<serde_json::Value> = messages
             .lock()
@@ -427,6 +452,8 @@ async fn populated_migration(retained_compatible: bool, conflict: Option<UpdateC
     let report = &plans[0];
     assert_eq!(report["current_runtime"]["minecraft"], "1.21.1");
     assert_eq!(report["proposed_runtime"]["minecraft"], "1.21.2");
+    assert_eq!(report["current_runtime"]["requested_java"], 21);
+    assert_eq!(report["proposed_runtime"]["requested_java"], 21);
     let rows = report["dependencies"].as_array().unwrap();
     assert_eq!(rows.len(), 5);
     let row = |key: &str| rows.iter().find(|r| r["key"] == key).unwrap();

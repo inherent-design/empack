@@ -77,7 +77,7 @@ fn cli_pty_init_decline_preserves_absent_destination() {
         .expect(Regex("(?i)apply this initialization plan"))
         .unwrap();
     terminal.send_line("n").unwrap();
-    terminal.expect(Regex("(?i)not applied")).unwrap();
+    terminal.expect(Regex("(?i)cancelled\\.")).unwrap();
     #[cfg(not(windows))]
     terminal.expect(expectrl::Eof).unwrap();
     #[cfg(windows)]
@@ -307,7 +307,7 @@ fn cli_pty_download_assistance_preview_and_decline_are_read_only() {
         .expect(Regex("(?i)apply this save pending build plan"))
         .unwrap();
     terminal.send_line("n").unwrap();
-    terminal.expect(Regex("(?i)not applied")).unwrap();
+    terminal.expect(Regex("(?i)cancelled\\.")).unwrap();
     terminal.expect(expectrl::Eof).unwrap();
     assert!(!host.path().join("state").exists());
     assert!(!host.path().join("opened").exists());

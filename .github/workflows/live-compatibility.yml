@@ -13,7 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  bootstrap:
+    if: github.repository == 'inherent-design/empack' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/bootstrap.yml
+    with:
+      test: false
+
   probes:
+    needs: bootstrap
     if: github.repository == 'inherent-design/empack' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-26.04
     timeout-minutes: 90
@@ -22,6 +29,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust-toolchain
+      - uses: actions/download-artifact@v8
+        with:
+          name: bootstrap-jar
+          path: bootstrap/target
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -55,6 +66,7 @@ jobs:
           retention-days: 30
 
   rolling-survey:
+    needs: bootstrap
     if: github.repository == 'inherent-design/empack' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
@@ -63,6 +75,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust-toolchain
+      - uses: actions/download-artifact@v8
+        with:
+          name: bootstrap-jar
+          path: bootstrap/target
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --release -p empack --target-dir target/survey-product
       - name: Survey one rotating upstream pack

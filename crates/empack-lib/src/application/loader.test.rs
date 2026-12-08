@@ -51,6 +51,8 @@ fn test_config_merging() {
         log_level: 4,
         net_timeout: 45,
         color: TerminalCapsDetectIntent::Always,
+        details: true,
+        no_details: false,
         cpu_jobs: 16,
         yes: true,
         dry_run: true,
@@ -72,6 +74,8 @@ fn test_config_merging() {
     assert_eq!(merged.log_level, 4);
     assert_eq!(merged.net_timeout, 45);
     assert_eq!(merged.color, TerminalCapsDetectIntent::Always);
+    assert!(merged.details);
+    assert!(!merged.no_details);
     assert_eq!(merged.cpu_jobs, 16);
     assert!(merged.yes);
     assert!(merged.dry_run);

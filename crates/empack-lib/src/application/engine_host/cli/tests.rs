@@ -118,6 +118,151 @@ async fn headless_search_and_conflicting_provider_url_preserve_entire_project() 
     assert_eq!(crate::test_support::file_bytes(root.path()), before);
 }
 #[tokio::test]
+async fn all_update_visibility_uses_the_callers_scope_without_changing_selection_or_json() {
+    let mut server = mockito::Server::new_async().await;
+    for selector in ["renderer", "Root0001"] {
+        server.mock("GET", format!("/project/{selector}").as_str())
+            .with_body(json!({"id":"Root0001","slug":"renderer","title":"Renderer","project_type":"mod","loaders":["fabric"]}).to_string())
+            .create_async().await;
+    }
+    let version = json!({"id":"RootVer1","project_id":"Root0001","version_number":"1.0","game_versions":["1.21.1"],"loaders":["fabric"],
+        "files":[{"filename":"renderer.jar","primary":true,"size":7,"hashes":{"sha512":empack_core::digest::ExpectedDigest::Sha512(Sha512::digest(b"payload").into()).hex()},"url":"https://example.invalid/renderer.jar"}],
+        "dependencies":[],"date_published":"2026-01-01T00:00:00Z","status":"listed","version_type":"release"});
+    server
+        .mock("GET", "/version/RootVer1")
+        .with_body(version.to_string())
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/project/Root0001/version")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!([version]).to_string())
+        .create_async()
+        .await;
+    let root = tempfile::tempdir().unwrap();
+    fixture(root.path()).await;
+    let mut add_options = options("renderer");
+    add_options.version_id = None;
+    add_with_catalog(
+        &session(root.path(), false),
+        add_options,
+        ProviderCatalog::for_loopback_tests(&server.url(), None),
+    )
+    .await
+    .unwrap();
+    let key = project(root.path())
+        .intent()
+        .roots
+        .keys()
+        .next()
+        .unwrap()
+        .as_str()
+        .to_owned();
+    let before = crate::test_support::file_bytes(root.path());
+    let services = || dependencies::AdditionServices {
+        catalog: ProviderCatalog::for_loopback_tests(&server.url(), None),
+        transport: HttpAcquisition::for_loopback_tests(),
+        files: DirectFileLimits::default(),
+    };
+    for details in [false, true] {
+        for (all, held, visible) in [
+            (true, false, false),
+            (true, true, true),
+            (false, false, true),
+        ] {
+            let host = session(root.path(), false);
+            let mut config = host.config().app_config().clone();
+            config.details = details;
+            let (host, messages) = host
+                .with_config(crate::application::session_mocks::MockConfigProvider::new(
+                    config,
+                ))
+                .record_status_messages();
+            super::update::update_with_services(
+                &host,
+                crate::application::cli::UpdateArgs {
+                    all,
+                    held,
+                    dependencies: if all { vec![] } else { vec![key.clone()] },
+                    ..Default::default()
+                },
+                services(),
+            )
+            .await
+            .unwrap();
+            let text = messages.lock().unwrap().join("\n");
+            assert_eq!(
+                text.contains("HELD Renderer"),
+                visible,
+                "all={all}, held={held}, details={details}: {text}"
+            );
+            assert_eq!(crate::test_support::file_bytes(root.path()), before);
+        }
+    }
+    let (host, messages) = session(root.path(), false).record_status_messages();
+    super::update::update_with_services(
+        &host,
+        crate::application::cli::UpdateArgs {
+            all: true,
+            json: true,
+            ..Default::default()
+        },
+        services(),
+    )
+    .await
+    .unwrap();
+    let reports: Vec<serde_json::Value> = messages
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|text| serde_json::from_str(text).ok())
+        .collect();
+    assert_eq!(reports.len(), 1);
+    assert_eq!(
+        reports[0]["discovery"]["dependencies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(crate::test_support::file_bytes(root.path()), before);
+    let locked = project(root.path()).lock().clone();
+    for pinned in [true, false] {
+        let (host, messages) = session(root.path(), false).record_status_messages();
+        super::manifest::pin(&host, vec![key.clone()], pinned)
+            .await
+            .unwrap();
+        let text = messages.lock().unwrap().join("\n");
+        assert!(
+            text.contains(if pinned {
+                "PIN Renderer"
+            } else {
+                "UNPIN Renderer"
+            }),
+            "{text}"
+        );
+        assert!(
+            text.contains("Version: modrinth:Root0001@RootVer1"),
+            "{text}"
+        );
+        if !pinned {
+            assert!(
+                text.contains("Preference for future updates: Stable + beta"),
+                "{text}"
+            );
+        }
+        let current = project(root.path());
+        assert_eq!(current.lock().dependencies, locked.dependencies);
+        assert_eq!(current.lock().required_edges, locked.required_edges);
+        assert_eq!(current.lock().coverage, locked.coverage);
+        assert!(
+            !root.path().join("project/pack/mods/renderer.jar").exists(),
+            "pin intent must not materialize a deferred file"
+        );
+    }
+}
+
+#[tokio::test]
 async fn slug_id_and_url_persist_one_canonical_identity_and_sync_twice_without_changes() {
     let mut server = mockito::Server::new_async().await;
     for selector in ["renderer", "Root0001"] {

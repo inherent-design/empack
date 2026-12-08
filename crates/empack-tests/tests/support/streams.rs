@@ -126,7 +126,7 @@ fn cli_prompt_uses_input_and_stderr_instead_of_result_stdout() {
             session.expect(expectrl::Eof).unwrap();
             terminal::wait_for_exit(session.get_process(), 0);
             assert!(
-                String::from_utf8_lossy(&fs::read(capture.path()).unwrap()).contains("not applied")
+                String::from_utf8_lossy(&fs::read(capture.path()).unwrap()).contains("cancelled.")
             );
         } else {
             session.expect(expectrl::Eof).unwrap();

@@ -792,7 +792,7 @@ fn cli_update_terminal_clears_progress_before_one_final_report() {
             "stale progress at {columns} columns: {screen:?}"
         );
         assert_eq!(
-            screen.matches("Proposal:").count(),
+            screen.matches("No dependency changes needed.").count(),
             1,
             "at {columns} columns: {screen:?}"
         );

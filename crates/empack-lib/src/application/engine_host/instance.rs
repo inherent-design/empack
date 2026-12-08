@@ -416,6 +416,12 @@ pub(in crate::application) async fn dispatch(
                 let state = state_root(session.config().app_config(), &invocation)?;
                 let inspected = inspect(session, root, None, state).await?;
                 let (record, release) = &*inspected;
+                if release.document().choices.is_empty() {
+                    session
+                        .display()
+                        .status()
+                        .message("No configurable options in this release.");
+                }
                 for definition in &release.document().choices {
                     let selected = record
                         .choices

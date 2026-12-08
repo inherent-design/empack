@@ -46,6 +46,93 @@ fn page(project: &CanonicalProject, policy: ReleasePolicy, versions: Vec<Value>)
     .unwrap()
 }
 #[test]
+fn stable_and_beta_selects_newest_eligible_release_without_implicitly_admitting_alpha() {
+    let project = mr_project();
+    let records = vec![
+        version(
+            "stable01",
+            "release",
+            "2025-01-01T00:00:00Z",
+            "1.20.1",
+            "fabric",
+        ),
+        version(
+            "beta0001",
+            "beta",
+            "2025-02-01T00:00:00Z",
+            "1.20.1",
+            "fabric",
+        ),
+        version(
+            "alpha001",
+            "alpha",
+            "2025-03-01T00:00:00Z",
+            "1.20.1",
+            "fabric",
+        ),
+    ];
+    for reversed in [false, true] {
+        for (policy, expected) in [
+            (ReleasePolicy::StableAndBeta, "beta0001"),
+            (ReleasePolicy::StableOnly, "stable01"),
+            (ReleasePolicy::PreferStable, "stable01"),
+            (ReleasePolicy::Any, "alpha001"),
+        ] {
+            let mut values = records.clone();
+            if reversed {
+                values.reverse();
+            }
+            let mut result = page(&project, policy, values);
+            result.candidates.sort_by(|a, b| a.rank.cmp(&b.rank));
+            assert_eq!(
+                result.candidates[0].selected.resolution.pin.selection,
+                project.id.parse_pin(expected).unwrap()
+            );
+        }
+    }
+    let mut newer_stable = records.clone();
+    newer_stable.push(version(
+        "stable02",
+        "release",
+        "2025-04-01T00:00:00Z",
+        "1.20.1",
+        "fabric",
+    ));
+    let mut result = page(&project, ReleasePolicy::StableAndBeta, newer_stable);
+    result.candidates.sort_by(|a, b| a.rank.cmp(&b.rank));
+    assert_eq!(
+        result.candidates[0].selected.resolution.pin.selection,
+        project.id.parse_pin("stable02").unwrap()
+    );
+    assert!(
+        page(
+            &project,
+            ReleasePolicy::StableAndBeta,
+            vec![records[2].clone()]
+        )
+        .candidates
+        .is_empty()
+    );
+    let result = parse_page(
+        CatalogScanMode::Choose,
+        &project,
+        &request(&project, ReleasePolicy::StableAndBeta),
+        &serde_json::to_vec(&records).unwrap(),
+        0,
+        100,
+        &Cancellation::default(),
+    )
+    .unwrap();
+    assert!(
+        result
+            .choices
+            .iter()
+            .all(|(_, value)| value.channel != ReleaseChannel::Alpha)
+    );
+    assert_eq!(ReleasePolicy::default(), ReleasePolicy::StableAndBeta);
+}
+
+#[test]
 fn selection_orders_instants_and_explicit_policy_not_response_order_or_semver() {
     let project = mr_project();
     for (policy, selected) in [

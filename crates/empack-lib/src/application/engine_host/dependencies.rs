@@ -568,12 +568,26 @@ async fn change_with_services(
         let (addition, revision) = resolution?;
         if !update {
             for (key, dependency) in addition.group().dependencies() {
-                session.display().status().info(&format!(
-                    "Proposed {}: {} ({})",
-                    key.as_str(),
-                    dependency.title,
-                    identity_label(&dependency.identity)
-                ));
+                use empack_core::model::ResolvedIdentity;
+                let status = session.display().status();
+                status.labelled(if adopt { "RECORD" } else { "ADD" }, &dependency.title, crate::display::providers::StatusTone::Success);
+                let source = match &dependency.identity {
+                    ResolvedIdentity::Local(_) => "Local file",
+                    ResolvedIdentity::Url(_) => "Direct URL",
+                    ResolvedIdentity::Provider(empack_core::identity::ProviderProjectId::Modrinth(_)) => "Modrinth",
+                    ResolvedIdentity::Provider(empack_core::identity::ProviderProjectId::CurseForge(_)) => "CurseForge",
+                };
+                status.message(&format!("    Source: {source}"));
+                for file in dependency.files.as_slice() {
+                    for placement in file.placements.as_slice() {
+                        status.message(&format!("    Destination: {} ({})", placement.destination.relative().as_str(), crate::application::labels::layer(placement.layer)));
+                        status.message(&format!("    Client: {} | Server: {}", crate::application::labels::requirement(&placement.requirements.client), crate::application::labels::requirement(&placement.requirements.server)));
+                    }
+                }
+                status.message(&format!("    ID: {}", key.as_str()));
+                if session.config().app_config().details {
+                    status.message(&format!("    Selection: {}", identity_label(&dependency.identity)));
+                }
             }
         }
         let request: Request = if batch == BatchPolicy::ContinueIndependent && !adopt {
@@ -835,12 +849,18 @@ pub(super) async fn publish_addition(
         ));
     }
     show_changes(session, &view.files)?;
+    if session.config().app_config().dry_run {
+        session.display().status().message(&format!(
+            "Add preview: {}",
+            counted(view.bindings.len(), "dependency", "dependencies")
+        ));
+    }
     apply(session, engine, prepared, "Addition", |receipt| {
         let ExecutionReceipt::Add(receipt) = receipt else {
             anyhow::bail!("Unexpected addition receipt");
         };
         Ok(format!(
-            "Recorded {} {}",
+            "Added {} {}",
             receipt.bindings.len(),
             if receipt.bindings.len() == 1 {
                 "dependency"
@@ -902,7 +922,9 @@ async fn publish_adoption(
             ));
         }
     }
-    adoption::describe(view, |line| session.display().status().info(&line));
+    adoption::describe(view, session.config().app_config().details, |line| {
+        session.display().status().info(&line)
+    });
     show_changes(session, &view.files)?;
     apply(session, engine, prepared, "Adoption", |receipt| {
         let ExecutionReceipt::AdoptObserved(receipt) = receipt else {
@@ -944,12 +966,28 @@ pub async fn remove(session: &dyn Session, request: RemoveRequest) -> Result<()>
             }
         });
         for selected in &view.selected {
-            session.display().status().info(&format!(
-                "{}: {} ({})",
-                selected.key.as_str(),
-                selected.title,
-                identity_label(&selected.identity)
-            ));
+            let (label, tone) = match view.mode {
+                empack_core::removal::RemovalMode::ForgetRoots => {
+                    ("FORGET", crate::display::providers::StatusTone::Warning)
+                }
+                empack_core::removal::RemovalMode::RemoveContent => {
+                    ("REMOVE", crate::display::providers::StatusTone::Error)
+                }
+            };
+            session
+                .display()
+                .status()
+                .labelled(label, &selected.title, tone);
+            session
+                .display()
+                .status()
+                .message(&format!("    ID: {}", selected.key.as_str()));
+            if session.config().app_config().details {
+                session.display().status().message(&format!(
+                    "    Selection: {}",
+                    identity_label(&selected.identity)
+                ));
+            }
         }
         for unknown in &view.incomplete_evidence {
             session.display().status().warning(&format!(
@@ -981,10 +1019,24 @@ pub(super) async fn synchronize_with_outcome(
     let label = synchronization_label(&request);
     synchronize_reported(session, request, false, |result| {
         if let Ok(view) = result {
-            session.display().status().info(&format!(
-                "{label}: {}",
-                counted(view.selected.len(), "dependency", "dependencies")
-            ));
+            if !view.selection_intent.is_empty() {
+                for change in &view.selection_intent {
+                    let status = session.display().status();
+                    status.labelled(if change.pinned { "PIN" } else { "UNPIN" }, &change.title, crate::display::providers::StatusTone::Info);
+                    status.message(&format!("    Version: {}", crate::application::labels::pin(&change.version)));
+                    status.message(&format!("    ID: {}", change.key.as_str()));
+                    status.message(&if change.pinned {
+                        "    Keep this exact selection; per-dependency automatic release preferences are removed.".into()
+                    } else {
+                        format!("    Preference for future updates: {}. Current selection is kept.", crate::application::labels::release_preference(change.automatic_policy.as_str()))
+                    });
+                }
+            } else if !view.files.changes().is_empty() {
+                session.display().status().info(&format!(
+                    "{label}: {}",
+                    counted(view.selected.len(), "dependency", "dependencies")
+                ));
+            }
             if !view.references.is_empty() {
                 session.display().status().info(&format!(
                     "File references: {} (contents are checked when acquired)",
@@ -1043,6 +1095,7 @@ pub(super) async fn synchronize_reported(
             .sync()
             .context("Missing synchronization preview")?;
         present(Ok(view))?;
+        let intent_count = view.selection_intent.len();
         if json || !approve(session, operation_label)? {
             return Ok(false);
         }
@@ -1050,10 +1103,17 @@ pub(super) async fn synchronize_reported(
             let ExecutionReceipt::Sync(receipt) = receipt else {
                 anyhow::bail!("Unexpected synchronization receipt");
             };
+            if receipt.publication.changed_files == 0 {
+                return Ok(format!("{operation_label}: no file changes needed."));
+            }
             Ok(format!(
                 "{operation_label}: {} ({})",
                 counted(
-                    receipt.project.lock().dependencies.len(),
+                    if intent_count == 0 {
+                        receipt.project.lock().dependencies.len()
+                    } else {
+                        intent_count
+                    },
                     "dependency",
                     "dependencies"
                 ),

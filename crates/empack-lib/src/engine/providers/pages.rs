@@ -7,6 +7,13 @@ impl DownloadPage {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn project_page(&self) -> &str {
+        self.0
+            .rsplit_once("/version/")
+            .or_else(|| self.0.rsplit_once("/files/"))
+            .map_or(self.as_str(), |(project, _)| project)
+    }
 }
 impl ProviderCatalog {
     /// Resolve ownership of the exact selection before deriving its public download page.
@@ -24,8 +31,15 @@ impl ProviderCatalog {
     }
 }
 fn page(resolution: &ProviderResolution) -> Result<DownloadPage> {
-    let project = &resolution.project;
-    ensure!(project.id == resolution.pin.project, CatalogError::Identity);
+    selection_page(&resolution.project, &resolution.pin)
+}
+
+/// Public display links from already admitted project/selection metadata; no network effect.
+pub(super) fn selection_page(
+    project: &CanonicalProject,
+    pin: &ResolvedPin,
+) -> Result<DownloadPage> {
+    ensure!(project.id == pin.project, CatalogError::Identity);
     // These characters are safe both as a URL segment and as a Windows start argument.
     // Reject encoding, query syntax and shell syntax instead of passing it to an opener.
     ensure!(
@@ -40,7 +54,7 @@ fn page(resolution: &ProviderResolution) -> Result<DownloadPage> {
         CatalogError::InvalidRecord
     );
     let kind = project.kinds.as_slice()[0];
-    let url = match (&project.id, &resolution.pin.selection) {
+    let url = match (&project.id, &pin.selection) {
         (ProviderProjectId::Modrinth(_), PinSelector::ModrinthVersion(version)) => {
             let kind = match kind {
                 ContentKind::Mod => "mod",
@@ -102,6 +116,10 @@ mod tests {
             page(&cf).unwrap().as_str(),
             "https://www.curseforge.com/minecraft/mc-mods/sodium/files/456"
         );
+        assert_eq!(
+            page(&cf).unwrap().project_page(),
+            "https://www.curseforge.com/minecraft/mc-mods/sodium"
+        );
         for (kind, segment) in [
             (ContentKind::Mod, "mod"),
             (ContentKind::ResourcePack, "resourcepack"),
@@ -112,6 +130,10 @@ mod tests {
             assert_eq!(
                 page(&mr).unwrap().as_str(),
                 format!("https://modrinth.com/{segment}/sodium/version/abcdefgh")
+            );
+            assert_eq!(
+                page(&mr).unwrap().project_page(),
+                format!("https://modrinth.com/{segment}/sodium")
             );
         }
         mr.project.kinds = NonEmpty::new(vec![ContentKind::World]).unwrap();

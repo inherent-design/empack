@@ -271,10 +271,12 @@ impl SourceIntent {
 /// Provider classifications used for automatic selection, independent of pack channels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ReleasePolicy {
+    /// Give stable and beta releases equal preference; alpha requires explicit opt-in.
+    #[default]
+    StableAndBeta,
     /// Only provider-classified stable releases.
     StableOnly,
     /// Prefer stable releases, with eligible prereleases as fallback.
-    #[default]
     PreferStable,
     /// Give stable and prerelease records equal preference.
     Any,
@@ -283,6 +285,7 @@ impl ReleasePolicy {
     /// Stable authoring and reporting spelling.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::StableAndBeta => "stable-and-beta",
             Self::StableOnly => "stable-only",
             Self::PreferStable => "prefer-stable",
             Self::Any => "any",

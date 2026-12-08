@@ -48,6 +48,15 @@ pub enum SyncRequest {
     },
 }
 #[derive(Clone)]
+/// Pin settings from the same prepared snapshot as the file plan; not a publication receipt.
+pub struct SelectionIntentChange {
+    pub key: DependencyKey,
+    pub title: String,
+    pub version: empack_core::model::ResolvedPin,
+    pub pinned: bool,
+    pub automatic_policy: empack_core::model::ReleasePolicy,
+}
+#[derive(Clone)]
 pub struct SyncPreview {
     pub plan: PlanId,
     pub selected: Vec<DependencyKey>,
@@ -55,6 +64,8 @@ pub struct SyncPreview {
     pub files: FilePlan,
     pub replacement: ReplacementSummary,
     pub references: BTreeSet<LockedFileKey>,
+    /// Exact requested pin/unpin targets from this prepared snapshot, not every locked library.
+    pub selection_intent: Vec<SelectionIntentChange>,
 }
 pub struct SyncReceipt {
     pub plan: PlanId,
@@ -105,6 +116,10 @@ pub(super) async fn prepare(
             source_revision,
         ),
         request => (request, BTreeMap::new(), None),
+    };
+    let selection_intent = match &request {
+        SyncRequest::SelectionIntent { keys, pinned } => Some((keys.as_slice().to_vec(), *pinned)),
+        _ => None,
     };
     let planned =
         match request {
@@ -211,6 +226,23 @@ pub(super) async fn prepare(
         let (planned, _reservation) = planned.into_parts();
         let synchronization = planned.stage(&cancel)?;
         let files = synchronization.files().clone();
+        let project = synchronization.candidate().project();
+        let mut intent_changes = Vec::new();
+        if let Some((keys, pinned)) = selection_intent {
+            for key in keys {
+                let dependency = &project.lock().dependencies[&key];
+                intent_changes.push(SelectionIntentChange {
+                    title: dependency.title.clone(),
+                    version: dependency
+                        .selected
+                        .clone()
+                        .context("Prepared pin target lacks a provider selection")?,
+                    automatic_policy: project.intent().release_policy(Some(&key), None),
+                    key,
+                    pinned,
+                });
+            }
+        }
         let view = SyncPreview {
             plan: PlanId(
                 NEXT_PLAN
@@ -227,6 +259,7 @@ pub(super) async fn prepare(
                 .collect(),
             references: synchronization.references().clone(),
             rebinds_lock: !synchronization.candidate().preserves_lock_document(),
+            selection_intent: intent_changes,
             replacement: project_change::summary(&files)?,
             files,
         };

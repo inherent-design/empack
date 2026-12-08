@@ -451,7 +451,7 @@ async fn library_migration(pinned_requirement: bool, case: LibraryCase) {
             "no-longer-required-retained"
         }
     );
-    let text = report.text_lines().join("\n");
+    let text = report.text_lines(true).join("\n");
     assert!(text.contains("LibOld01"));
     assert!(text.contains("Library1.jar"));
     assert!(text.contains("root0001 -> library1"));
@@ -543,7 +543,7 @@ async fn library_migration(pinned_requirement: bool, case: LibraryCase) {
         );
         assert!(
             delta
-                .text_lines()
+                .text_lines(true)
                 .join("\n")
                 .contains("mods/relocated-library.jar")
         );
@@ -580,7 +580,7 @@ async fn library_migration(pinned_requirement: bool, case: LibraryCase) {
         assert_eq!(row["before"]["placements"], row["after"]["placements"]);
         assert_ne!(row["before"]["files"], row["after"]["files"]);
         assert_eq!(row["after"]["files"][0]["expected"]["size"], 123456);
-        let text = delta.text_lines().join("\n");
+        let text = delta.text_lines(true).join("\n");
         assert!(text.contains("full assertions and sources available with --json"));
         assert!(!text.contains("revised-library.jar"));
         assert!(!text.contains(&"2a".repeat(32)));

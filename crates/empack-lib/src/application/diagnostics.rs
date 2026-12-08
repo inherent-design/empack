@@ -2,6 +2,29 @@
 use crate::engine::instance::{InstanceAction, InstanceConflicts};
 use crate::terminal::display_line;
 
+#[derive(Debug)]
+pub(crate) struct ReportedCheckFailure {
+    pub instance: bool,
+    pub cause_frames: usize,
+}
+impl std::fmt::Display for ReportedCheckFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.instance {
+            "Instance check failed."
+        } else {
+            "Project check failed."
+        })
+    }
+}
+impl std::error::Error for ReportedCheckFailure {}
+pub(crate) fn check_reported(error: anyhow::Error, instance: bool) -> anyhow::Error {
+    let cause_frames = error.chain().count();
+    error.context(ReportedCheckFailure {
+        instance,
+        cause_frames,
+    })
+}
+
 /// Render a completed command error without dropping its outer failure context.
 pub fn message(error: &anyhow::Error) -> String {
     let Some((index, conflicts)) = error.chain().enumerate().find_map(|(index, cause)| {
@@ -80,6 +103,33 @@ pub fn message(error: &anyhow::Error) -> String {
 }
 
 fn general(error: &anyhow::Error) -> String {
+    if let Some(reported) = error.downcast_ref::<ReportedCheckFailure>() {
+        use crate::engine::diagnostics::{Diagnostic, RecoveryClassification};
+        let ordinary = error.downcast_ref::<Diagnostic>().is_none_or(|diagnostic| {
+            diagnostic.runtime_failures.is_empty()
+                && !matches!(
+                    diagnostic.code,
+                    crate::engine::diagnostics::DiagnosticCode::RecoveryRequired
+                        | crate::engine::diagnostics::DiagnosticCode::ExecutionUncertain
+                        | crate::engine::diagnostics::DiagnosticCode::RuntimeRecoveryRequired
+                )
+                && matches!(
+                    diagnostic.recovery,
+                    RecoveryClassification::Unclassified | RecoveryClassification::NotPublished
+                )
+        });
+        // Extra contexts added after the report can contain a distinct retirement or
+        // recovery failure. Keep their complete chain instead of treating it as repetition.
+        if ordinary
+            && error.chain().count() == reported.cause_frames + 1
+            && !error.is::<crate::engine::publication::RecoveryLocation>()
+        {
+            return reported.to_string();
+        }
+    }
+    if let Some(message) = required_selection(error) {
+        return message;
+    }
     // Anyhow exposes typed context through downcast_ref, but its std::error
     // chain can contain opaque context wrappers. Never drop a frame based on
     // a failed downcast or its wording; each owner supplies readable Display.
@@ -100,11 +150,131 @@ fn general(error: &anyhow::Error) -> String {
     }
 }
 
+fn required_selection(error: &anyhow::Error) -> Option<String> {
+    use crate::engine::{
+        diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase, RecoveryClassification},
+        providers::CatalogError,
+    };
+    let diagnostic = error.downcast_ref::<Diagnostic>()?;
+    let required = diagnostic.required_dependency.as_ref()?;
+    if diagnostic.code != DiagnosticCode::DependencyResolutionRequired
+        || diagnostic.phase != DiagnosticPhase::Preparation
+        || !matches!(
+            diagnostic.recovery,
+            RecoveryClassification::Unclassified | RecoveryClassification::NotPublished
+        )
+        || !matches!(
+            error.downcast_ref::<CatalogError>(),
+            Some(CatalogError::NoCompatibleSelection)
+        )
+        || error.is::<crate::engine::publication::RecoveryLocation>()
+    {
+        return None;
+    }
+    let loader = match required.loader.as_str() {
+        "vanilla" => "Vanilla",
+        "fabric" => "Fabric",
+        "quilt" => "Quilt",
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        value => value,
+    };
+    let releases = match required.releases.as_str() {
+        "stable-only" => "stable only",
+        "prefer-stable" => "prefer stable",
+        "stable-and-beta" => "stable + beta",
+        "any" => "all release channels",
+        value => value,
+    };
+    Some(format!(
+        "Could not resolve dependencies: a required dependency has no compatible version\n\nRequired: {}\n    From: {}\n    Expected: {} | {} | {}\n    Received: None compatible",
+        display_line(&required.required),
+        display_line(&required.from),
+        display_line(&required.game_versions.join(", ")),
+        display_line(loader),
+        display_line(releases)
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine::instance::InstanceConflict;
     use empack_core::instance::{FileConflict, FilePolicy};
+
+    #[test]
+    fn reported_check_failure_keeps_new_context_recovery_and_exit_classification() {
+        let error = anyhow::Error::new(crate::engine::providers::CatalogError::NotFound);
+        let code = crate::application::classify_error(&error);
+        let reported = check_reported(error, false);
+        assert_eq!(message(&reported), "Project check failed.");
+        assert_eq!(crate::application::classify_error(&reported), code);
+        let later = reported.context("Terminal restoration failed after the check");
+        let text = message(&later);
+        assert!(
+            text.contains("Terminal restoration failed after the check"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Provider project or file was not found"),
+            "{text}"
+        );
+        assert_eq!(crate::application::classify_error(&later), code);
+        let diagnostic = crate::engine::diagnostics::Diagnostic::new(
+            crate::engine::diagnostics::DiagnosticCode::RecoveryRequired,
+            crate::engine::diagnostics::DiagnosticPhase::Publication,
+        );
+        let recovery = check_reported(anyhow::Error::new(diagnostic), true);
+        assert!(message(&recovery).contains("interrupted file change needs recovery"));
+    }
+
+    #[test]
+    fn missing_compatible_requirement_has_one_typed_explanation_without_changing_machine_facts() {
+        use crate::engine::{diagnostics::*, providers::CatalogError};
+        let mut diagnostic = Diagnostic::new(
+            DiagnosticCode::DependencyResolutionRequired,
+            DiagnosticPhase::Preparation,
+        );
+        diagnostic.object =
+            Some("required modrinth:Child001 from modrinth:Parent01@Version1".into());
+        diagnostic.expected =
+            Some("Minecraft 1.21.1; loader neoforge; releases stable-and-beta".into());
+        diagnostic.observed = Some("no-compatible-selection".into());
+        diagnostic.required_dependency = Some(RequiredDependencyLookup {
+            required: "modrinth:Child001".into(),
+            from: "modrinth:Parent01@Version1".into(),
+            game_versions: vec!["1.21.1".into()],
+            loader: "neoforge".into(),
+            releases: "stable-and-beta".into(),
+        });
+        let machine = serde_json::to_value(&diagnostic).unwrap();
+        let error = anyhow::Error::new(CatalogError::NoCompatibleSelection)
+            .context(diagnostic.clone())
+            .context(
+                "Some dependency checks could not finish; no complete update proposal is available",
+            )
+            .context("Could not resolve the requested dependencies");
+        let code = crate::application::classify_error(&error);
+        let text = message(&error);
+        assert_eq!(
+            text,
+            "Could not resolve dependencies: a required dependency has no compatible version\n\nRequired: modrinth:Child001\n    From: modrinth:Parent01@Version1\n    Expected: 1.21.1 | NeoForge | stable + beta\n    Received: None compatible"
+        );
+        assert_eq!(
+            serde_json::to_value(error.downcast_ref::<Diagnostic>().unwrap()).unwrap(),
+            machine
+        );
+        assert_eq!(crate::application::classify_error(&error), code);
+
+        let timeout = anyhow::Error::new(CatalogError::Deadline)
+            .context(diagnostic.clone())
+            .context("Exact provider request timed out");
+        assert!(message(&timeout).contains("Exact provider request timed out"));
+        assert!(!message(&timeout).contains("Received: None compatible"));
+        diagnostic.recovery = RecoveryClassification::Required;
+        let uncertain = anyhow::Error::new(CatalogError::NoCompatibleSelection).context(diagnostic);
+        assert!(message(&uncertain).contains("Recovery is required before retrying"));
+    }
 
     #[test]
     fn typed_diagnostics_keep_the_cause_and_recovery_without_debug_names() {

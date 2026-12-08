@@ -111,6 +111,8 @@ fn assert_selection_report(report: &UpdateAssessment, pinned: bool) {
                 "current":retained, "permitted":if pinned {retained.clone()} else {observed.clone()},
                 "compatible":observed, "upstream":observed, "state":if pinned {"pinned"} else {"change-available"},
                 "catalog_complete":true, "observed_records":1, "diagnostic":null,
+                "project_page":"https://modrinth.com/resourcepack/Project1",
+                "version_page":format!("https://modrinth.com/resourcepack/Project1/version/{selection}"),
                 "reasons":if pinned {vec!["pinned"]} else {vec![]}}],
             "joint":{"scope":"provider-dependency-closure",
                 "declared_incompatibilities":[], "declarations_complete":true, "state":"validated",

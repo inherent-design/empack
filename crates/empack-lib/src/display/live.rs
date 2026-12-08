@@ -82,6 +82,11 @@ struct LiveStatusProvider {
 }
 
 impl StatusProvider for LiveStatusProvider {
+    fn labelled(&self, label: &str, name: &str, tone: StatusTone) {
+        self.parent
+            .suspend(|| self.stdout.status().labelled(label, name, tone));
+    }
+
     fn checking(&self, task: &str) {
         self.parent.suspend(|| self.stderr.status().checking(task));
     }

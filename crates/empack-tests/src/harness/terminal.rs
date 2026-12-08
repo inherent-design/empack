@@ -240,7 +240,7 @@ pub fn decline(command: std::process::Command, prompt: &str) {
     terminal.set_expect_timeout(Some(std::time::Duration::from_secs(20)));
     terminal.expect(Regex(prompt)).unwrap();
     terminal.send_line("n").unwrap();
-    terminal.expect(Regex("(?i)not applied")).unwrap();
+    terminal.expect(Regex("(?i)cancelled\\.")).unwrap();
     #[cfg(not(windows))]
     {
         terminal.expect(expectrl::Eof).unwrap();
@@ -314,7 +314,7 @@ fn terminal_decline_waits_for_exit_after_eof_and_rejects_nonzero_status() {
             let mut command = std::process::Command::new("/bin/sh");
             let script = r#"printf 'Apply fixture plan? '
 read answer
-printf 'not applied\n'
+printf 'Fixture cancelled.\n'
 exec 0<&- 1>&- 2>&-
 /bin/sleep 0.1
 printf finished > "$1"

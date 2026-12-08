@@ -764,6 +764,7 @@ mod tests;
 
 fn release_policy(value: &Value) -> Result<ReleasePolicy> {
     match text(value)? {
+        "stable-and-beta" => Ok(ReleasePolicy::StableAndBeta),
         "stable-only" => Ok(ReleasePolicy::StableOnly),
         "prefer-stable" => Ok(ReleasePolicy::PreferStable),
         "any" => Ok(ReleasePolicy::Any),

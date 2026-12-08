@@ -489,7 +489,8 @@ fn parse_page(
                 }
                 let channel = match text(&value, "version_type")? {
                     "release" => 0,
-                    "beta" | "alpha" => 1,
+                    "beta" => 1,
+                    "alpha" => 2,
                     _ => return Err(CatalogError::InvalidRecord.into()),
                 };
                 let status = text(&value, "status")?;
@@ -519,7 +520,8 @@ fn parse_page(
                 }
                 let channel = match number(&value, "releaseType")? {
                     1 => 0,
-                    2 | 3 => 1,
+                    2 => 1,
+                    3 => 2,
                     _ => return Err(CatalogError::InvalidRecord.into()),
                 };
                 let available = value
@@ -546,6 +548,7 @@ fn parse_page(
         ));
         if !available
             || (version.is_none() && releases == ReleasePolicy::StableOnly && channel != 0)
+            || (version.is_none() && releases == ReleasePolicy::StableAndBeta && channel == 2)
         {
             continue;
         }
@@ -569,7 +572,7 @@ fn parse_page(
             continue;
         };
         let rank = if version.is_none() && releases == ReleasePolicy::PreferStable {
-            channel
+            u8::from(channel != 0)
         } else {
             0
         };

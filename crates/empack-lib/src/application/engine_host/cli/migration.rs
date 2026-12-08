@@ -210,7 +210,7 @@ impl MigrationOutput {
                 .display()
                 .status()
                 .message(&format!("Runtime migration: {proposal}"));
-            for line in self.delta.text_lines() {
+            for line in self.delta.text_lines(session.config().app_config().details) {
                 session.display().status().info(&line);
             }
             if let Ok(view) = native {

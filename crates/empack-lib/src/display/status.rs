@@ -13,6 +13,18 @@ pub struct StatusDisplay<'a> {
 }
 
 impl<'a> StatusDisplay<'a> {
+    pub fn labelled(&self, label: &str, name: &str, tone: super::providers::StatusTone) {
+        use super::providers::StatusTone;
+        let label = match tone {
+            StatusTone::Success => self.styling.style_success(label),
+            StatusTone::Warning => self.styling.style_warning(label),
+            StatusTone::Error => self.styling.style_error(label),
+            StatusTone::Muted => self.styling.style_subtle(label),
+            StatusTone::Info => self.styling.style_info(label),
+        };
+        println!("{label} {}", display_line(name));
+    }
+
     pub(crate) fn new(styling: &'a StyleManager) -> Self {
         Self { styling }
     }

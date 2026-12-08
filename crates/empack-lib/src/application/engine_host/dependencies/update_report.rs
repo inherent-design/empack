@@ -16,6 +16,9 @@ pub(in crate::application::engine_host) struct UpdateOutput {
     pub json: bool,
     pub details: bool,
     pub quiet: bool,
+    pub held: bool,
+    pub no_details: bool,
+    pub explicit_selection: bool,
 }
 #[derive(Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -172,6 +175,8 @@ impl UpdatePreviewReport {
         }
         if !output.json
             && !output.details
+            && !output.no_details
+            && self.diagnostic.is_none()
             && (self.observations.is_some()
                 || !self.independence_unverified.is_empty()
                 || !self.blocked.is_empty())
@@ -179,7 +184,7 @@ impl UpdatePreviewReport {
             session
                 .display()
                 .status()
-                .message("Call with --details for more information");
+                .message("Use --details for more information.");
         }
     }
     pub fn present(&self, session: &dyn Session, output: UpdateOutput) -> Result<()> {
@@ -198,11 +203,11 @@ impl UpdatePreviewReport {
             return Ok(());
         }
         session.display().status().message(match self.state {
-            ProposalState::Ready => "Proposal: ready",
-            ProposalState::Unchanged => "Proposal: no changes needed",
-            ProposalState::Blocked => "Proposal: blocked; no changes applied",
-            ProposalState::Incomplete => "Proposal: incomplete; no changes applied",
-            ProposalState::PartiallyReady => "Proposal: some independent groups are blocked",
+            ProposalState::Ready => "Update preview",
+            ProposalState::Unchanged => "No dependency changes needed.",
+            ProposalState::Blocked => "Update preview blocked.",
+            ProposalState::Incomplete => "Update preview incomplete.",
+            ProposalState::PartiallyReady => "Some independent update groups are blocked.",
         });
         let count = |kind| {
             self.source_kinds
@@ -211,10 +216,15 @@ impl UpdatePreviewReport {
                 .count()
         };
         let (providers, urls, local) = (count("provider"), count("url"), count("local"));
-        if providers > 0 && urls + local > 0 && providers + urls + local == self.source_kinds.len()
-        {
+        if !self.source_kinds.is_empty() {
+            let unresolved = self.source_kinds.len() - providers - urls - local;
             session.display().status().message(&format!(
-                "Selected sources: {providers} provider, {urls} URL, {local} local.\nURL and local sources are not included in provider version checks."
+                "{providers} online | {urls} URL (direct) | {local} local{}",
+                if unresolved == 0 {
+                    String::new()
+                } else {
+                    format!(" | {unresolved} unresolved")
+                }
             ));
         }
         if !self.independence_unverified.is_empty() {
@@ -227,13 +237,12 @@ impl UpdatePreviewReport {
                 ));
         }
         if let Some(observations) = &self.observations {
-            session
-                .display()
-                .status()
-                .message(&cli::render_update_report(
-                    observations,
-                    output.details || self.diagnostic.is_some(),
-                ));
+            cli::show_update_report(
+                session,
+                observations,
+                output.details || (self.diagnostic.is_some() && !output.no_details),
+                output.held || (output.explicit_selection && self.requested.len() == 1),
+            );
         }
         let shown = if output.details {
             self.blocked.len()
@@ -346,11 +355,11 @@ mod tests {
         report.present(&session, UpdateOutput::default()).unwrap();
         let text = messages.lock().unwrap().join("\n");
         assert!(
-            text.contains("Selected sources: 1 provider, 1 URL, 1 local."),
+            text.contains("1 online | 1 URL (direct) | 1 local"),
             "{text}"
         );
         assert!(
-            text.contains("URL and local sources are not included in provider version checks."),
+            !text.contains("URL and local sources are not included in provider version checks."),
             "{text}"
         );
         assert!(text.contains("incomplete"), "{text}");

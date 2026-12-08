@@ -50,6 +50,9 @@ pub(super) async fn publish(
         .migration_output
         .as_ref()
         .is_some_and(|output| output.json);
+    if !migration {
+        show_retained_content(session, &project);
+    }
     let evidence = SourceEvidencePolicy::Compatibility;
     let source_revision = inputs.context.revision();
     let (invocation, _) = project_path(session)?;
@@ -326,6 +329,70 @@ pub(super) async fn publish(
     }
     Ok(())
 }
+
+/// Missing required edges do not authorize deletion. Expose the exact retained selection
+/// instead of implying that successful synchronization mirrors manifest membership.
+fn show_retained_content(session: &dyn Session, project: &ResolvedProject) {
+    let retained = retained_without_required_path(project);
+    if retained.is_empty() {
+        return;
+    }
+    let status = session.display().status();
+    status.warning(&format!(
+        "Keeping {} locked {} without a recorded requirement from the manifest:",
+        retained.len(),
+        if retained.len() == 1 {
+            "dependency"
+        } else {
+            "dependencies"
+        }
+    ));
+    let shown = if session.config().app_config().details {
+        retained.len()
+    } else {
+        retained.len().min(5)
+    };
+    for key in retained.iter().take(shown) {
+        let dependency = &project.lock().dependencies[*key];
+        let title = if dependency.title.is_empty() {
+            key.as_str()
+        } else {
+            &dependency.title
+        };
+        status.message(&format!(
+            "    {} (ID: {})",
+            crate::terminal::display_line(title),
+            key.as_str()
+        ));
+    }
+    if shown < retained.len() {
+        status.message(&format!(
+            "    {} more; use --details to list all retained selections.",
+            retained.len() - shown
+        ));
+    }
+    status.message("These files remain in builds. Sync does not remove locked content when you remove a manifest entry.");
+    status.message("To remove one, run empack remove ID. Required dependencies and incomplete dependency evidence are checked before deletion.");
+}
+
+pub(super) fn retained_without_required_path(project: &ResolvedProject) -> Vec<&DependencyKey> {
+    let mut reachable = BTreeSet::new();
+    let mut pending: Vec<_> = project.intent().roots.keys().collect();
+    while let Some(key) = pending.pop() {
+        if reachable.insert(key)
+            && let Some(required) = project.lock().required_edges.get(key)
+        {
+            pending.extend(required);
+        }
+    }
+    project
+        .lock()
+        .dependencies
+        .keys()
+        .filter(|key| !reachable.contains(key))
+        .collect()
+}
+
 fn parse_files(
     project: &ResolvedProject,
     files: &[String],

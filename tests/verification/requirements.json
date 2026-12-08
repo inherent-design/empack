@@ -1880,6 +1880,26 @@
             "Verbose logging retains its diagnostic messages and JSON separation without creating a second command-span animation"
           ],
           "remaining_group_evidence": "Controlled slow local version response and real Unix PTYs; does not establish real JVM, game or graphical launcher acceptance."
+        },
+        {
+          "id": "UX-008.reported-check-failure",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::diagnostics::tests::reported_check_failure_keeps_new_context_recovery_and_exit_classification"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A human check error already printed in findings has one concise final error while its original typed cause and exit classification remain available.",
+            "A later added terminal failure or a recovery-required diagnostic preserves the full cause chain instead of being hidden as previously reported."
+          ]
         }
       ],
       "owner_now": [
@@ -5481,6 +5501,26 @@
           "assertions": [
             "Formal admission comparison requires all five authored outcome fields and complete exact typed fixture shape; unknown fields, wrong numeric/boolean domains, duplicate roots/cases and unsupported native targets refuse; model checks remain separate from native and ordinary CLI evidence"
           ]
+        },
+        {
+          "id": "UX-031.sync-retention-disclosure",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::cli::synchronization::tests::source_replacement_names_retained_old_content_before_synchronization"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A changed authored local key preserves old exact files and lock entries under the existing retention contract, but names the retained old content and explicit removal route before publication.",
+            "Required paths including cycles do not become unused-content warnings; unknown evidence still refuses unacknowledged deletion and known required edges still block removal."
+          ]
         }
       ],
       "owner_now": [
@@ -5744,7 +5784,7 @@
             "telemetry"
           ],
           "assertions": [
-            "The default summary shows observed Minecraft/loader alternatives separately from permitted changes; pins, detailed exact-ID observations and JSON facts remain unchanged",
+            "Permitted changes and compatible observations remain separate facts; default output omits the ambiguous alternatives count while detailed exact-ID observations and JSON facts remain unchanged.",
             "Equal display labels with different exact identities count as an observed alternative without changing the Held category or granting updates",
             "Earlier-published permitted artifacts are explained from parsed RFC3339 observations, never version labels or lexical timestamp comparison; missing/invalid dates make no chronology claim"
           ]
@@ -5767,6 +5807,91 @@
           "assertions": [
             "A mixed request displays provider, URL and local source counts from the existing source_kinds map",
             "No discovery observations means no catalog-completion claim; proposal remains incomplete and the existing JSON shape/data is unchanged"
+          ]
+        },
+        {
+          "id": "UX-032.held-visibility-and-failure-status",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::cli::global_detail_controls_preserve_update_selection_and_json_conflicts",
+            "empack-lib::application::engine_host::cli::assessment::text::tests::details_do_not_expand_routine_holds_but_explicit_held_does",
+            "empack-lib::application::engine_host::cli::assessment::text::tests::failed_lookup_is_visible_without_presenting_saved_choices_as_new_results"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Details and held-row visibility are separate; --held does not alter --all selection scope, and contradictory detail controls or existing JSON conflicts are refused.",
+            "Routine exact same-selection holds stay hidden with or without details unless explicitly requested; meaningful pins stay visible, and machine rows remain unchanged.",
+            "Failed catalog lookups remain visible as FAILED, with their cause and retained current identity, without advertising cached choices as a new successful selection or latest result."
+          ]
+        },
+        {
+          "id": "UX-032.required-lookup-human-presentation",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::application::diagnostics::tests::missing_compatible_requirement_has_one_typed_explanation_without_changing_machine_facts"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Known-empty required selection errors render one typed Required/From/Expected/Received cause while retaining legacy diagnostic fields and exit classification.",
+            "Timeouts do not become an assertion of no compatible version; recovery-required context is not compacted away."
+          ]
+        },
+        {
+          "id": "UX-032.stable-beta-and-legacy-policy",
+          "boundary": "U",
+          "test_ids": [
+            "empack-lib::engine::documents::authoring::tests::omitted_policy_keeps_legacy_meaning_and_new_policy_is_explicit_on_roundtrip",
+            "empack-lib::engine::providers::compatible::tests::stable_and_beta_selects_newest_eligible_release_without_implicitly_admitting_alpha"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "New default automatic choices rank stable and beta equally by eligible publication and exclude alpha; explicit any still admits alpha.",
+            "Legacy prefer-stable and stable-only ranking remain intact; existing omitted-policy manifests retain their meaning, and newly selected stable-and-beta policy serializes explicitly."
+          ]
+        },
+        {
+          "id": "UX-032.public-all-held-visibility",
+          "boundary": "H",
+          "test_ids": [
+            "empack-lib::application::engine_host::cli::tests::all_update_visibility_uses_the_callers_scope_without_changing_selection_or_json"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "A single-provider pack using the real update --all path hides routine held cards both with and without details, despite its internal selected-provider report scope.",
+            "The positive held option and an explicitly named single dependency reveal the result; every preview preserves all fixture project/state/cache bytes.",
+            "JSON includes the complete hidden routine row and retains exact requested/selected facts."
           ]
         }
       ],
@@ -17126,7 +17251,7 @@
           "test_ids": [
             "doctest::crates/empack-lib/src/display/progress.rs - display::progress::ProgressDisplay<'a>::bar (line 24)",
             "doctest::crates/empack-lib/src/display/progress.rs - display::progress::ProgressDisplay<'a>::spinner (line 54)",
-            "doctest::crates/empack-lib/src/display/status.rs - display::status::StatusDisplay<'a>::list (line 99)",
+            "doctest::crates/empack-lib/src/display/status.rs - display::status::StatusDisplay<'a>::list (line 111)",
             "doctest::crates/empack-lib/src/display/structured.rs - display::structured::StructuredDisplay<'a>::pairs (line 41)",
             "doctest::crates/empack-lib/src/display/structured.rs - display::structured::StructuredDisplay<'a>::table (line 26)",
             "doctest::crates/empack-lib/src/engine/mod.rs - engine (line 15)"

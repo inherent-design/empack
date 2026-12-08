@@ -565,9 +565,11 @@ pub async fn build(session: &dyn Session, args: &crate::application::BuildArgs) 
     .await
 }
 
-pub(super) fn render_update_report(
+pub(super) fn show_update_report(
+    session: &dyn Session,
     report: &crate::engine::providers::UpdateAssessment,
     details: bool,
-) -> String {
-    assessment::render_update_report(report, details)
+    held: bool,
+) {
+    assessment::show_update_report(session, report, details, held)
 }

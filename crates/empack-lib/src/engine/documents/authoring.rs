@@ -427,6 +427,40 @@ mod tests {
         DocumentCodec.decode_intent(&serde_json::to_vec(value)?, "fixture")
     }
     #[test]
+    fn omitted_policy_keeps_legacy_meaning_and_new_policy_is_explicit_on_roundtrip() {
+        let original = decode(&input()).unwrap();
+        assert_eq!(
+            original.intent().dependency_policy,
+            ReleasePolicy::PreferStable
+        );
+        let mut updated = original.intent().clone();
+        updated.dependency_policy = ReleasePolicy::default();
+        let encoded = DocumentCodec.encode_authoring(&updated).unwrap();
+        assert!(
+            std::str::from_utf8(&encoded.intent)
+                .unwrap()
+                .contains("stable-and-beta")
+        );
+        let roundtrip = DocumentCodec
+            .decode_authoring(&encoded.intent, encoded.bindings.as_deref(), "new-policy")
+            .unwrap();
+        assert_eq!(
+            roundtrip.intent().dependency_policy,
+            ReleasePolicy::StableAndBeta
+        );
+        assert_eq!(
+            decode(&input()).unwrap().intent().dependency_policy,
+            ReleasePolicy::PreferStable
+        );
+        for policy in ["stable-only", "prefer-stable", "any", "stable-and-beta"] {
+            let mut value = input();
+            value["dependency-policy"] = json!({"releases":policy});
+            let parsed = decode(&value).unwrap();
+            assert_eq!(parsed.intent().dependency_policy.as_str(), policy);
+        }
+    }
+
+    #[test]
     fn author_only_projects_keep_identity_attribution_and_java_without_native_outputs() {
         let source = decode(&input()).unwrap();
         assert!(source.intent().distribution.profiles.is_empty());

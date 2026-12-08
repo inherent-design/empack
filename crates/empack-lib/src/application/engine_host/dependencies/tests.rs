@@ -1387,6 +1387,7 @@ async fn update_json_preserves_provider_observations_and_prepared_proposal_witho
                 json: true,
                 quiet: true,
                 details: false,
+                ..Default::default()
             },
         },
         AdditionServices {
@@ -1466,6 +1467,7 @@ async fn failed_update_json_retains_provider_field_evidence_before_failure() {
                 json: true,
                 quiet: true,
                 details: false,
+                ..Default::default()
             },
         },
         AdditionServices {
@@ -1551,6 +1553,7 @@ async fn update_json_distinguishes_known_required_conflict_from_missing_evidence
                 json: true,
                 quiet: true,
                 details: false,
+                ..Default::default()
             },
         },
         AdditionServices {

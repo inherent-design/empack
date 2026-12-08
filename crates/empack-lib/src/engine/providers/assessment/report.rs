@@ -71,6 +71,10 @@ pub struct DependencyAssessment {
     pub compatible_matches_release_policy: Option<bool>,
     pub key: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_page: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_page: Option<String>,
     pub current: Option<ObservedVersion>,
     pub permitted: Option<ObservedVersion>,
     pub compatible: Option<ObservedVersion>,
@@ -255,19 +259,6 @@ impl DependencyAssessment {
     }
 }
 impl UpdateAssessment {
-    /// Rows with a distinct observed Minecraft/loader selection, independent of
-    /// pins. This does not count proposed changes or every possible alternative.
-    pub(crate) fn observed_alternatives(&self) -> usize {
-        self.dependencies
-            .iter()
-            .filter(|row| {
-                row.current
-                    .as_ref()
-                    .zip(row.compatible.as_ref())
-                    .is_some_and(|(current, compatible)| !current.same_selection(compatible))
-            })
-            .count()
-    }
     /// Disjoint row counts; observation labels and timestamps do not change identity.
     pub fn summary(&self) -> AssessmentSummary {
         let mut summary = AssessmentSummary::default();

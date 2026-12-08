@@ -25,9 +25,11 @@ pub(in crate::application) async fn check(session: &dyn Session, options: CheckA
 }
 async fn check_with_catalog(
     session: &dyn Session,
-    options: CheckArgs,
+    mut options: CheckArgs,
     catalog: ProviderCatalog,
 ) -> Result<()> {
+    options.details = (options.details || session.config().app_config().details)
+        && !session.config().app_config().no_details;
     ensure!(
         !(options.documents && options.online),
         "Choose --documents or --online, not both"
@@ -70,7 +72,13 @@ async fn check_with_catalog(
     } else {
         render(&outcome.report, options.details)
     });
-    outcome.result
+    if options.json {
+        outcome.result
+    } else {
+        outcome
+            .result
+            .map_err(|error| crate::application::diagnostics::check_reported(error, false))
+    }
 }
 fn render(report: &CheckReport, details: bool) -> String {
     let target = report.pack.as_deref().unwrap_or("Project");
@@ -124,21 +132,48 @@ fn render_findings(
             CheckState::Reference => "Reference",
             CheckState::PlayerOwned => "Player-owned",
         };
-        lines.push(format!("  {label}: {}", display_line(&finding.subject)));
-        for line in finding.message.lines() {
-            lines.push(format!("    {}", display_line(line)));
+        let mismatch = finding.diagnostic.as_ref().filter(|diagnostic| {
+            matches!(
+                diagnostic.code,
+                crate::engine::diagnostics::DiagnosticCode::SizeMismatch
+                    | crate::engine::diagnostics::DiagnosticCode::DigestMismatch
+            ) && diagnostic.expected.is_some()
+                && diagnostic.observed.is_some()
+        });
+        let subject = if details {
+            None
+        } else {
+            mismatch.and_then(|diagnostic| diagnostic.object.as_deref())
+        }
+        .unwrap_or(&finding.subject);
+        lines.push(format!("  {label}: {}", display_line(subject)));
+        if let Some(diagnostic) = mismatch {
+            lines.push(format!(
+                "    Expected: {}",
+                display_line(diagnostic.expected.as_deref().unwrap())
+            ));
+            lines.push(format!(
+                "    Received: {}",
+                display_line(diagnostic.observed.as_deref().unwrap())
+            ));
+        } else {
+            for line in finding.message.lines() {
+                lines.push(format!("    {}", display_line(line)));
+            }
         }
     }
     if !details && hidden > 0 {
-        lines.push("Call with --details for more information".into());
+        lines.push("Use --details for more information.".into());
     }
     lines
 }
 
 pub(super) async fn instance_check(
     session: &dyn Session,
-    options: crate::application::cli::InstanceCheckArgs,
+    mut options: crate::application::cli::InstanceCheckArgs,
 ) -> Result<()> {
+    options.details = (options.details || session.config().app_config().details)
+        && !session.config().app_config().no_details;
     ensure!(
         !(options.json && options.details),
         "Choose --json or --details, not both"
@@ -205,7 +240,12 @@ pub(super) async fn instance_check(
         lines.join("\n")
     };
     session.display().status().message(&text);
-    check.map(|check| check.result).transpose().map(|_| ())
+    let result = check.map(|check| check.result).transpose().map(|_| ());
+    if options.json {
+        result
+    } else {
+        result.map_err(|error| crate::application::diagnostics::check_reported(error, true))
+    }
 }
 
 #[cfg(test)]
@@ -243,9 +283,33 @@ mod tests {
         };
         assert_eq!(
             render(&report, false),
-            "Pack 日本: check failed\nScope: recorded content and fresh exact provider metadata\nLocal files verified: 2; references not materialized: 1\n  Failed: menu\n    Required dependency is missing\nCall with --details for more information"
+            "Pack 日本: check failed\nScope: recorded content and fresh exact provider metadata\nLocal files verified: 2; references not materialized: 1\n  Failed: menu\n    Required dependency is missing\nUse --details for more information."
         );
         assert!(render(&report, true).contains("  Checked: Authoring\n    Author files are valid"));
-        assert!(!render(&report, true).contains("Call with"));
+        assert!(!render(&report, true).contains("Use --details"));
+        let mut report = report;
+        let mut diagnostic = crate::engine::diagnostics::Diagnostic::new(
+            crate::engine::diagnostics::DiagnosticCode::SizeMismatch,
+            crate::engine::diagnostics::DiagnosticPhase::Verification,
+        );
+        diagnostic.object = Some("pack/resourcepacks/menu.zip".into());
+        diagnostic.expected = Some("201 bytes".into());
+        diagnostic.observed = Some("9 bytes".into());
+        report.findings[1] = CheckFinding {
+            subject: "menu / main / pack/resourcepacks/menu.zip".into(),
+            state: CheckState::Failed,
+            required: true,
+            message: "Source size differs from lock: A file size does not match".into(),
+            diagnostic: Some(diagnostic),
+        };
+        let machine = serde_json::to_value(&report).unwrap();
+        let text = render(&report, false);
+        assert_eq!(text.matches("pack/resourcepacks/menu.zip").count(), 1);
+        assert!(
+            text.contains("Expected: 201 bytes\n    Received: 9 bytes"),
+            "{text}"
+        );
+        assert!(!text.contains("Source size differs from lock"));
+        assert_eq!(serde_json::to_value(&report).unwrap(), machine);
     }
 }

@@ -15,8 +15,27 @@ pub trait DisplayProvider {
     fn table(&self) -> Box<dyn StructuredProvider>;
 }
 
+/// Semantic styling for a textual status label; color is never the only state indicator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusTone {
+    Success,
+    Warning,
+    Error,
+    Muted,
+    Info,
+}
+
 /// Provider trait for status updates and user feedback
 pub trait StatusProvider {
+    /// Show a status label and human name without a symbol or an added colon.
+    fn labelled(&self, label: &str, name: &str, _tone: StatusTone) {
+        self.message(&format!(
+            "{} {}",
+            crate::terminal::display_line(label),
+            crate::terminal::display_line(name)
+        ));
+    }
+
     /// Display a working/checking status
     fn checking(&self, task: &str);
 

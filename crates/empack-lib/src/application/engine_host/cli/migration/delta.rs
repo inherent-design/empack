@@ -12,16 +12,18 @@ pub(super) struct MigrationDelta {
     dependencies: Vec<DependencyDelta>,
     limitations: &'static str,
 }
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq)]
 struct RuntimeState {
     minecraft: String,
     loader: String,
     loader_version: Option<String>,
     acceptable_versions: Vec<String>,
+    requested_java: u16,
 }
 impl RuntimeState {
-    fn from_lock(lock: &ResolutionLock) -> Self {
+    fn from_lock(lock: &ResolutionLock, requested_java: u16) -> Self {
         Self {
+            requested_java,
             minecraft: lock.runtime.minecraft.as_str().into(),
             loader: format!("{:?}", lock.runtime.loader).to_lowercase(),
             loader_version: lock
@@ -37,13 +39,26 @@ impl RuntimeState {
         }
     }
     fn text(&self) -> String {
-        format!(
-            "{} / {} {} (accepted: {})",
-            self.minecraft,
-            self.loader,
-            self.loader_version.as_deref().unwrap_or(""),
-            self.acceptable_versions.join(", ")
-        )
+        let loader = match self.loader.as_str() {
+            "vanilla" => "Vanilla",
+            "fabric" => "Fabric",
+            "quilt" => "Quilt",
+            "forge" => "Forge",
+            "neoforge" => "NeoForge",
+            value => value,
+        };
+        let mut value = format!("{} | {loader}", self.minecraft);
+        if let Some(version) = &self.loader_version {
+            value.push_str(&format!(" {version}"));
+        }
+        value.push_str(&format!(" | Java {}", self.requested_java));
+        if !self.acceptable_versions.is_empty() {
+            value.push_str(&format!(
+                " (also accepts: {})",
+                self.acceptable_versions.join(", ")
+            ));
+        }
+        value
     }
 }
 #[derive(Serialize)]
@@ -210,8 +225,11 @@ impl MigrationDelta {
             .collect();
         Self {
             schema: 3,
-            current_runtime: RuntimeState::from_lock(prior),
-            proposed_runtime: RuntimeState::from_lock(proposed.lock()),
+            current_runtime: RuntimeState::from_lock(prior, source.runtime.java_major),
+            proposed_runtime: RuntimeState::from_lock(
+                proposed.lock(),
+                proposed.intent().runtime.java_major,
+            ),
             dependencies: keys
                 .into_iter()
                 .map(|key| {
@@ -256,13 +274,22 @@ impl MigrationDelta {
             limitations: "Provider declarations are evidence, not proof of gameplay compatibility. Manual sources require author verification. Unknown dependency coverage cannot prove a retained entry is no longer required. Retained placements still ship; nothing is deleted automatically. This does not port private files, configuration or worlds, validate a full Java compatibility range, or authorize publication. Native conflicts are checked before this report marks the project changes ready; referenced payload bytes are verified when acquired.",
         }
     }
-    pub fn text_lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
-            "Migration candidate: {} -> {}",
-            self.current_runtime.text(),
-            self.proposed_runtime.text()
-        )];
+    pub fn text_lines(&self, details: bool) -> Vec<String> {
+        let current = self.current_runtime.text();
+        let proposed = self.proposed_runtime.text();
+        let mut lines = vec![if self.current_runtime == self.proposed_runtime {
+            format!("Runtime unchanged: {current}")
+        } else {
+            format!("Runtime: {current} -> {proposed}")
+        }];
         for row in &self.dependencies {
+            if !details
+                && row.change == "retained"
+                && matches!(row.requirement, "required" | "explicit-root")
+                && !row.manual_compatibility
+            {
+                continue;
+            }
             lines.push(format!(
                 "{}: {}, {}{}{}",
                 row.key,
@@ -279,6 +306,9 @@ impl MigrationDelta {
                     ""
                 }
             ));
+            if !details {
+                continue;
+            }
             for (label, value) in [("before", &row.before), ("after", &row.after)] {
                 if let Some(value) = value {
                     let pin = value.selection.as_ref().map_or_else(
@@ -319,7 +349,15 @@ impl MigrationDelta {
                 }
             }
         }
-        lines.push(self.limitations.into());
+        if details {
+            lines.push(self.limitations.into());
+        } else if self
+            .dependencies
+            .iter()
+            .any(|row| row.manual_compatibility || row.requirement.ends_with("retained"))
+        {
+            lines.push("Manual and retained dependencies still need compatibility review; use --details for their recorded evidence.".into());
+        }
         lines
     }
 }

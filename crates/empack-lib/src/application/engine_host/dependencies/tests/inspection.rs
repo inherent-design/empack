@@ -87,7 +87,7 @@ async fn host_manifest_provider_constraints_match_recorded_synchronization() {
             assert_eq!(row["reason"], "Lock does not satisfy requested pin");
         }
         if change == "automatic" {
-            assert_eq!(row["release_policy"], "prefer-stable");
+            assert_eq!(row["release_policy"], "stable-and-beta");
             assert_eq!(row["effective"]["selection"], json!({"mode":"automatic"}));
         }
         let retained = rows

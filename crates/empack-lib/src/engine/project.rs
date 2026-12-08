@@ -389,10 +389,16 @@ impl WorkspaceSnapshot {
         };
         let content_id = ContentId::from_sha256(observed.content);
         if let Some(expected) = expected {
-            ensure!(
-                expected.size.is_none_or(|size| size == observed.bytes),
-                "Source size differs from lock"
-            );
+            if let Some(size) = expected.size.filter(|size| *size != observed.bytes) {
+                let mut diagnostic = super::diagnostics::Diagnostic::new(
+                    super::diagnostics::DiagnosticCode::SizeMismatch,
+                    super::diagnostics::DiagnosticPhase::Verification,
+                );
+                diagnostic.object = Some(path.as_str().into());
+                diagnostic.expected = Some(format!("{size} bytes"));
+                diagnostic.observed = Some(format!("{} bytes", observed.bytes));
+                return Err(anyhow::Error::new(diagnostic).context("Source size differs from lock"));
+            }
             ensure!(
                 expected
                     .accepted_observation

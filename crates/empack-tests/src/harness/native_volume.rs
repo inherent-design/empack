@@ -9,8 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(test)]
 const DETACH_ATTEMPTS: usize = 5;
-// Final cleanup must also allow Disk Arbitration to settle after an unmount.
+// Ordinary remount and final cleanup allow Disk Arbitration to settle after an unmount.
 // Keep this separate from the short operation/exhaustion contract below.
 const CLEANUP_DETACH_ATTEMPTS: usize = 10;
 
@@ -199,9 +200,10 @@ impl ApfsFixture {
     }
 
     fn detach(&self, image: usize) -> Result<()> {
-        self.detach_with_busy(image, || Ok(()))
+        self.detach_with_attempts(image, CLEANUP_DETACH_ATTEMPTS, || Ok(()))
     }
 
+    #[cfg(test)]
     fn detach_with_busy(&self, image: usize, on_busy: impl FnMut() -> Result<()>) -> Result<()> {
         self.detach_with_attempts(image, DETACH_ATTEMPTS, on_busy)
     }

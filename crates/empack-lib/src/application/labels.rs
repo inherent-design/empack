@@ -1,6 +1,16 @@
 //! Shared human names for existing domain values; wire spellings stay with their codecs.
 use empack_core::model::{ContentKind, LoaderKind};
 
+pub(super) fn release_preference(value: &str) -> &str {
+    match value {
+        "stable-and-beta" => "Stable + beta",
+        "prefer-stable" => "Prefer stable releases",
+        "stable-only" => "Stable releases only",
+        "any" => "All release channels",
+        value => value,
+    }
+}
+
 pub(super) fn loader(value: LoaderKind) -> &'static str {
     match value {
         LoaderKind::Vanilla => "Vanilla",

@@ -2,6 +2,7 @@
   "schema": 1,
   "status": "unittest identities classified; fixture/helper checks are not consumer or final-package execution",
   "tests": [
+    {"id": "python::test_release_workflow.ReleaseChannelContracts.test_scheduled_native_consumers_wait_for_the_bootstrap_producer", "boundary": "U", "requirements": ["UX-086"]},
     {"id": "python::test_specifications.SpecificationEvidence.test_bend_kernel_resolves_the_admitted_lean_without_ambient_toolchain", "boundary": "U", "requirements": ["UX-058"]},
     {"id": "python::test_specifications.SpecificationEvidence.test_association_fixtures_keep_canonical_and_scratch_roles_separate", "boundary": "U", "requirements": ["UX-078"]},
     {"id": "python::test_specifications.SpecificationEvidence.test_dependency_admission_requires_exact_typed_inputs_and_all_outcome_fields", "boundary": "U", "requirements": ["UX-031"]},

@@ -135,6 +135,8 @@ impl ProviderCatalog {
                 compatible_matches_release_policy: None,
                 key: key.as_str().into(),
                 name: locked.map_or_else(|| key.as_str().into(), |d| d.title.clone()),
+                project_page: None,
+                version_page: None,
                 current: current.map(ObservedVersion::from_pin),
                 permitted: None,
                 compatible: None,
@@ -295,6 +297,12 @@ impl ProviderCatalog {
                                 ObservedVersion::observation,
                             )
                     });
+                    if let (Some(metadata), Some(pin)) = (assessment.project(), permitted.as_ref())
+                        && let Ok(page) = super::pages::selection_page(metadata, pin)
+                    {
+                        row.project_page = Some(page.project_page().to_owned());
+                        row.version_page = Some(page.as_str().to_owned());
+                    }
                     if let Some(pin) = permitted {
                         if row.state != "pinned" {
                             row.state = if current == Some(&pin) {

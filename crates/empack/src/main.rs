@@ -118,9 +118,13 @@ fn finish_command(
                 && error.chain().count() == 1
                 && (error.is::<empack_lib::application::process_runtime::Interrupted>()
                     || error.is::<empack_lib::application::process_runtime::RuntimeExit>());
+            let dependency_details = error
+                .downcast_ref::<empack_lib::engine::diagnostics::Diagnostic>()
+                .is_some_and(|diagnostic| diagnostic.required_dependency.is_some());
             let _ = writeln!(
                 stderr,
-                "{}{}",
+                "{}{}{}",
+                if dependency_details { "\n" } else { "" },
                 if clean_interruption { "" } else { "Error: " },
                 empack_lib::terminal::display_text(&empack_lib::application::diagnostics::message(
                     &error

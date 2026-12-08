@@ -208,8 +208,30 @@ fn show_target_directory(session: &dyn Session, target: &ProjectTarget) {
 }
 
 fn show_changes(session: &dyn Session, files: &empack_core::files::FilePlan) -> Result<()> {
-    use empack_core::files::{FileChange, ObservedPath};
+    show_changes_with_details(session, files, session.config().app_config().details)
+}
+fn show_changes_with_details(
+    session: &dyn Session,
+    files: &empack_core::files::FilePlan,
+    details: bool,
+) -> Result<()> {
+    use empack_core::files::{FileChange, ManagedPath, ObservedPath};
     for change in files.changes() {
+        // Removals and content remain visible before approval. Routine author metadata
+        // and scaffolding stay in the exact plan/receipt and are shown with --details.
+        if !details
+            && !matches!(change, FileChange::Remove { .. })
+            && matches!(
+                change.target(),
+                ManagedPath::IntentDocument
+                    | ManagedPath::BindingsDocument
+                    | ManagedPath::LockDocument
+                    | ManagedPath::Scaffold(_)
+                    | ManagedPath::UserTemplate(_)
+            )
+        {
+            continue;
+        }
         let path = crate::engine::layout::ProjectLayout::path(change.target())?;
         let (action, detail) = match change {
             FileChange::Replace {
@@ -315,7 +337,8 @@ async fn recover_with_engine(
         },
         counted(view.files.changes().len(), "file change", "file changes")
     ));
-    show_changes(session, &view.files)?;
+    // Recovery is an explicit inspection of interrupted effects, never a routine preview.
+    show_changes_with_details(session, &view.files, true)?;
     apply(session, engine, prepared, "Recovery", |receipt| {
         let ExecutionReceipt::Recovery(receipt) = receipt else {
             anyhow::bail!("Unexpected recovery receipt");
@@ -422,7 +445,7 @@ fn approve(session: &dyn Session, label: &str) -> Result<bool> {
         session
             .display()
             .status()
-            .info(&format!("{label} not applied"));
+            .message(&format!("{label} cancelled."));
         return Ok(false);
     }
     Ok(true)

@@ -103,6 +103,16 @@ pub struct AppConfig {
     #[serde(default = "default_fns::tty_caps_detect_intent")]
     pub color: TerminalCapsDetectIntent,
 
+    /// Show detailed findings and file plans; unchanged version holds remain hidden
+    #[arg(long, global = true, conflicts_with = "no_details")]
+    #[serde(default)]
+    pub details: bool,
+
+    /// Keep output concise, including when incomplete checks would expand details
+    #[arg(long, global = true)]
+    #[serde(default)]
+    pub no_details: bool,
+
     /// Run without prompts; unresolved content choices still fail (global non-interactive mode)
     #[arg(
         short = 'y',
@@ -138,6 +148,8 @@ impl Default for AppConfig {
             log_format: default_fns::log_format(),
             log_output: default_fns::log_output(),
             color: default_fns::tty_caps_detect_intent(),
+            details: false,
+            no_details: false,
             yes: false,
             dry_run: false,
         }
@@ -198,6 +210,14 @@ impl AppConfig {
         }
         if !matches!(other.color, TerminalCapsDetectIntent::Auto) {
             self.color = other.color;
+        }
+        if other.details {
+            self.details = true;
+            self.no_details = false;
+        }
+        if other.no_details {
+            self.no_details = true;
+            self.details = false;
         }
 
         self

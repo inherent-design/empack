@@ -552,9 +552,13 @@ fn journey_cli_forget_and_remove_preserve_retained_content_and_enforce_dependenc
             .args(["--dry-run", "remove", query, "--forget"])
             .assert()
             .success()
-            .stdout(predicates::str::contains(
-                "renderer-alias: renderer-alias (modrinth:Project1)",
-            ));
+            .stdout(predicates::str::contains("FORGET renderer-alias"));
+        assert_eq!(snapshot(root).files, before);
+        command()
+            .args(["--dry-run", "--details", "remove", query, "--forget"])
+            .assert()
+            .success()
+            .stdout(predicates::str::contains("modrinth:Project1"));
         assert_eq!(snapshot(root).files, before);
         command()
             .args(["--yes", "remove", query, "--forget"])
@@ -789,12 +793,12 @@ fn journey_cli_update_reports_incomplete_provider_work_without_edits() {
                     stdout.contains(if manual_only {
                         "Update plan: 1 dependency"
                     } else {
-                        "Proposal: incomplete; no changes applied"
+                        "Update preview incomplete."
                     }),
                     "{stdout}"
                 );
                 if !manual_only {
-                    assert!(stdout.contains("renderer-alias: Unknown"), "{stdout}");
+                    assert!(stdout.contains("FAILED renderer-alias"), "{stdout}");
                     assert!(
                         stdout.contains("Current: modrinth:Project1@Version1"),
                         "{stdout}"

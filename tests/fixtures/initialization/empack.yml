@@ -10,6 +10,8 @@ runtime:
   loader: vanilla
   minecraft: '1.21.1'
 dependencies: {}
+dependency-policy:
+  releases: stable-and-beta
 build:
   default: [modrinth, prism, server]
   profiles:

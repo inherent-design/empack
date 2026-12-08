@@ -337,9 +337,7 @@ fn journey_incomplete_dependency_information_keeps_requests_together() {
                 !text.contains("Checked 1 dependency"),
                 "no partial receipt: {text}"
             );
-            if flags.is_empty() {
-                assert!(text.contains("Call with --details"), "{text}");
-            }
+            assert!(text.contains("Blocked: existing, fresh"), "{text}");
         }
         assert_eq!(project_snapshot(&project), changed_sources);
     }

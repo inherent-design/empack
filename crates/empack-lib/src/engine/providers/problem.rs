@@ -160,6 +160,18 @@ pub(super) fn required_lookup_error(
         .map(|game| game.as_str())
         .collect::<Vec<_>>()
         .join(", ");
+    diagnostic.required_dependency = Some(RequiredDependencyLookup {
+        required: child,
+        from: CatalogRequest::Selection(parent.clone()).identity(),
+        game_versions: request
+            .game_versions
+            .as_slice()
+            .iter()
+            .map(|game| game.as_str().to_owned())
+            .collect(),
+        loader: loader.into(),
+        releases: request.releases.as_str().into(),
+    });
     let mut expected = format!(
         "Minecraft {games}; loader {loader}; releases {}",
         request.releases.as_str()

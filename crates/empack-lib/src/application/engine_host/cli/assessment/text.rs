@@ -1,141 +1,296 @@
-//! Human update reports. Machine data remains in the shared assessment report.
+//! Human findings project typed assessment facts; machine fields remain unchanged.
+use crate::application::labels::release_preference as preference;
 use crate::engine::providers::{
     AssessmentCategory, DependencyAssessment, ObservedVersion, UpdateAssessment, UpdateReason,
 };
-use crate::terminal::display_line;
+use crate::{
+    application::session::Session, display::providers::StatusTone, terminal::display_line,
+};
 
-pub(super) fn render_findings(report: &UpdateAssessment, details: bool) -> String {
+enum Line {
+    Text(String),
+    Header(&'static str, String, StatusTone),
+}
+impl Line {
+    #[cfg(test)]
+    fn plain(&self) -> String {
+        match self {
+            Self::Text(value) => value.clone(),
+            Self::Header(label, name, _) => format!("{label} {name}"),
+        }
+    }
+}
+
+pub(super) fn show_findings(
+    session: &dyn Session,
+    report: &UpdateAssessment,
+    details: bool,
+    held: bool,
+) {
+    for line in findings(report, details, held) {
+        let status = session.display().status();
+        match line {
+            Line::Text(value) => status.message(&value),
+            Line::Header(label, name, tone) => status.labelled(label, &name, tone),
+        }
+    }
+}
+#[cfg(test)]
+fn render_findings(report: &UpdateAssessment, details: bool) -> String {
+    render_with_held(report, details, false)
+}
+#[cfg(test)]
+fn render_with_held(report: &UpdateAssessment, details: bool, held: bool) -> String {
+    findings(report, details, held)
+        .iter()
+        .map(Line::plain)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+fn routine_hold(row: &DependencyAssessment) -> bool {
+    row.category() == AssessmentCategory::Held
+        && row.diagnostic.is_none()
+        && row.reasons.is_empty()
+        && row
+            .current
+            .as_ref()
+            .zip(row.permitted.as_ref())
+            .is_some_and(|(a, b)| a.same_selection(b))
+}
+fn heading(row: &DependencyAssessment) -> (&'static str, StatusTone) {
+    use StatusTone::*;
+    if lookup_failed(row) {
+        return ("FAILED", Error);
+    }
+    if row.reasons.iter().any(|reason| {
+        matches!(
+            reason,
+            UpdateReason::IncompleteDependencyEvidence | UpdateReason::IncompleteRootAssessment
+        )
+    }) {
+        return ("INCOMPLETE", Warning);
+    }
+    match row.category() {
+        AssessmentCategory::ChangeAvailable => ("UPDATE", Success),
+        AssessmentCategory::Held => ("HELD", if routine_hold(row) { Muted } else { Warning }),
+        AssessmentCategory::Unknown
+            if row.reasons.contains(&UpdateReason::NotAssessedAfterFailure) =>
+        {
+            ("NOT CHECKED", Muted)
+        }
+        AssessmentCategory::Unknown => ("INCOMPLETE", Warning),
+        AssessmentCategory::Manual => ("MANUAL", Muted),
+        AssessmentCategory::Unavailable => ("UNAVAILABLE", Warning),
+        AssessmentCategory::Conflicted => ("BLOCKED", Error),
+    }
+}
+fn lookup_failed(row: &DependencyAssessment) -> bool {
+    row.reasons.iter().any(|reason| {
+        matches!(
+            reason,
+            UpdateReason::Deadline
+                | UpdateReason::Unauthorized
+                | UpdateReason::NotFound
+                | UpdateReason::RateLimited
+                | UpdateReason::InvalidEvidence
+                | UpdateReason::ProviderUnavailable
+                | UpdateReason::CatalogLimit
+        )
+    })
+}
+fn findings(report: &UpdateAssessment, details: bool, held: bool) -> Vec<Line> {
     if report.dependencies.is_empty()
         && report.scope.roots.is_empty()
         && report.is_complete()
         && report.joint.declared_incompatibilities.is_empty()
     {
-        return "No dependencies to check.".into();
+        return vec![Line::Text("No dependencies to check.".into())];
     }
-    let mut lines = vec![if report.scope.roots.len() == report.scope.total_roots {
-        let count = report.scope.roots.len();
+    let completed = report
+        .dependencies
+        .iter()
+        .filter(|row| row.catalog_complete)
+        .count();
+    let mut out = vec![Line::Text(if completed != report.scope.roots.len() {
         format!(
-            "Checked {count} {}",
-            if count == 1 {
-                "dependency"
-            } else {
-                "dependencies"
-            }
+            "Completed {completed} of {} provider version checks",
+            report.scope.roots.len()
         )
     } else {
         format!(
-            "Checked {} of {} dependencies",
+            "Checked {} provider {}",
             report.scope.roots.len(),
-            report.scope.total_roots
-        )
-    }];
-    if !report.is_complete() {
-        lines.push("Some checks could not finish; these results are incomplete.".into());
-    }
-    let summary = report.summary();
-    lines.extend([String::new(), "Version checks:".into()]);
-    for (label, count) in [
-        ("Available", summary.change_available),
-        ("Held", summary.held),
-        ("Unknown", summary.unknown),
-        ("Manual", summary.manual),
-        ("Blocked", summary.conflicted),
-        ("Unavailable", summary.unavailable),
-    ] {
-        lines.push(format!("    {label:<12} {count}"));
-    }
-    let alternatives = report.observed_alternatives();
-    if alternatives > 0 {
-        lines.push(format!(
-            "Observed Minecraft/loader alternatives: {alternatives} {}.",
-            if alternatives == 1 {
+            if report.scope.roots.len() == 1 {
                 "dependency"
             } else {
                 "dependencies"
             }
-        ));
-        lines.push("Pins and version preferences still apply. Use --details to inspect these provider observations.".into());
-    }
-    let specific = report.scope.kind != "all-author-roots" || report.dependencies.len() == 1;
+        )
+    })];
+    let mut counts = std::collections::BTreeMap::new();
     for row in &report.dependencies {
-        if !details
-            && !specific
-            && matches!(
-                row.category(),
-                AssessmentCategory::Held | AssessmentCategory::Manual
-            )
+        *counts.entry(heading(row).0).or_insert(0usize) += 1;
+    }
+    out.push(Line::Text(String::new()));
+    out.push(Line::Text("Version checks:".into()));
+    for (key, label) in [
+        (
+            "UPDATE",
+            if report.is_complete() {
+                "Updates"
+            } else {
+                "Potential updates"
+            },
+        ),
+        ("HELD", "Held"),
+        ("FAILED", "Failed"),
+        ("INCOMPLETE", "Incomplete"),
+        ("NOT CHECKED", "Not checked"),
+        ("MANUAL", "Manual"),
+        ("BLOCKED", "Blocked"),
+        ("UNAVAILABLE", "Unavailable"),
+    ] {
+        if let Some(count) = counts.get(key) {
+            out.push(Line::Text(format!("    {label:<18} {count}")));
+        }
+    }
+    let specific = report.scope.kind != "all-author-roots" && report.scope.roots.len() == 1;
+    for row in &report.dependencies {
+        if (routine_hold(row) && !held)
+            || (row.category() == AssessmentCategory::Manual && !details && !specific)
         {
             continue;
         }
-        lines.push(String::new());
-        lines.push(result(row));
-        if details {
-            row_details(row, report.release_policy, &mut lines);
+        out.push(Line::Text(String::new()));
+        let (label, tone) = heading(row);
+        let name = if row.name.is_empty() {
+            &row.key
+        } else {
+            &row.name
+        };
+        out.push(Line::Header(label, display_line(name).into_owned(), tone));
+        out.push(Line::Text(format!("    Reason: {}", reason(row))));
+        if row.current.is_some() {
+            out.push(Line::Text(format!(
+                "    Current: {}",
+                version(current(row))
+            )));
+        }
+        if let Some(value) = &row.permitted
+            && !lookup_failed(row)
+            && row
+                .current
+                .as_ref()
+                .is_none_or(|current| !current.same_selection(value))
+        {
+            out.push(Line::Text(format!(
+                "    Selected: {}",
+                version(Some(value))
+            )));
+        }
+        if let Some(value) = &row.compatible
+            && row.catalog_complete
+            && !lookup_failed(row)
+            && row
+                .permitted
+                .as_ref()
+                .is_none_or(|selected| !selected.same_selection(value))
+        {
+            out.push(Line::Text(format!("    Latest: {}", version(Some(value)))));
+        }
+        if let Some(value) = &row.upstream
+            && row.catalog_complete
+            && !lookup_failed(row)
+            && row
+                .compatible
+                .as_ref()
+                .or(row.permitted.as_ref())
+                .is_none_or(|selected| !selected.same_selection(value))
+        {
+            out.push(Line::Text(format!(
+                "    Latest (all): {}",
+                version(Some(value))
+            )));
+        }
+        out.push(Line::Text(format!("    ID: {}", display_line(&row.key))));
+        for (label, value) in [
+            ("Project page", &row.project_page),
+            ("Version URL", &row.version_page),
+        ] {
+            if let Some(value) = value {
+                out.push(Line::Text(format!("    {label}: {}", display_line(value))));
+            }
+        }
+        if details
+            && (row.release_policy != report.release_policy
+                || row.release_policy_source != "project-default")
+        {
+            let origin = match row.release_policy_source {
+                "operation-override" => "this command",
+                "dependency" => "dependency setting",
+                "project-default" => "pack setting",
+                value => value,
+            };
+            out.push(Line::Text(format!(
+                "    Version preference: {} ({})",
+                preference(row.release_policy),
+                display_line(origin)
+            )));
         }
     }
     if !report.joint.declared_incompatibilities.is_empty() {
-        lines.push(String::new());
-        for conflict in &report.joint.declared_incompatibilities {
-            lines.push(format!(
-                "Declared incompatibility: {} and {}",
-                version(Some(&conflict.from)),
-                version(Some(&conflict.target))
-            ));
+        out.push(Line::Text(String::new()));
+        out.push(Line::Text("Declared incompatibilities:".into()));
+        for pair in &report.joint.declared_incompatibilities {
+            out.push(Line::Text(format!(
+                "    {} conflicts with {}",
+                version(Some(&pair.from)),
+                version(Some(&pair.target))
+            )));
         }
-        lines.push("These declarations come from mod metadata; the proposal checks which files participate.".into());
-    } else if summary.change_available > 0 {
-        lines.extend([
-            String::new(),
-            "Test updates in Minecraft before using them.".into(),
-        ]);
     }
     if details {
-        lines.extend([
-            String::new(),
-            "Check details:".into(),
-            format!(
-                "    Required dependencies: {}",
-                match report.joint.state {
-                    "validated" => "checked",
-                    "not-applicable" => "not needed for these files",
-                    _ => "could not finish",
-                }
-            ),
-            format!(
-                "    Declared incompatibilities: {}",
-                if report.joint.declarations_complete {
-                    if report.joint.declared_incompatibilities.is_empty() {
-                        "none found"
-                    } else {
-                        "see declarations above"
-                    }
-                } else if report.joint.state == "not-applicable" {
-                    "not checked for manual files"
+        out.push(Line::Text(String::new()));
+        out.push(Line::Text("Check details:".into()));
+        out.push(Line::Text(format!(
+            "    Version preference: {}",
+            preference(report.release_policy)
+        )));
+        out.push(Line::Text(format!(
+            "    Required dependencies: {}",
+            match report.joint.state {
+                "validated" => "checked",
+                "not-applicable" => "not applicable",
+                _ => "incomplete",
+            }
+        )));
+        out.push(Line::Text(format!(
+            "    Declared incompatibilities: {}",
+            if report.joint.declarations_complete {
+                if report.joint.declared_incompatibilities.is_empty() {
+                    "none found"
                 } else {
-                    "check incomplete"
+                    "see above"
                 }
-            ),
-            format!(
-                "    Other saved dependencies used: {}",
-                report.scope.retained_inventory
-            ),
-            format!(
-                "    Version preference: {}",
-                preference(report.release_policy)
-            ),
-            format!("    Checked at: {}", report.observed_at),
-        ]);
+            } else if report.joint.state == "not-applicable" {
+                "not checked"
+            } else {
+                "incomplete"
+            }
+        )));
+        out.push(Line::Text(format!(
+            "    Checked at: {}",
+            display_line(&report.observed_at)
+        )));
         if !report.joint.blocking_roots.is_empty() {
-            lines.push(format!(
+            out.push(Line::Text(format!(
                 "    Dependencies needing attention: {}",
-                report.joint.blocking_roots.join(", ")
-            ));
+                display_line(&report.joint.blocking_roots.join(", "))
+            )));
         }
-        lines.push("    These checks use mod metadata; test changes in Minecraft.".into());
     }
-    lines.join("\n")
+    out
 }
-
 fn current(row: &DependencyAssessment) -> Option<&ObservedVersion> {
     let value = row.current.as_ref()?;
     if value.version.is_some() {
@@ -148,13 +303,13 @@ fn current(row: &DependencyAssessment) -> Option<&ObservedVersion> {
         .or(Some(value))
 }
 fn short(value: Option<&ObservedVersion>) -> std::borrow::Cow<'_, str> {
-    display_line(value.map_or("unknown", |value| {
+    display_line(value.map_or("not recorded", |value| {
         value.version.as_deref().unwrap_or(&value.selection)
     }))
 }
 fn version(value: Option<&ObservedVersion>) -> String {
     let label = value.map_or_else(
-        || "unknown".into(),
+        || "not recorded".into(),
         |value| {
             let identity = format!("{}:{}@{}", value.provider, value.project, value.selection);
             value
@@ -165,131 +320,33 @@ fn version(value: Option<&ObservedVersion>) -> String {
     );
     display_line(&label).into_owned()
 }
-fn result(row: &DependencyAssessment) -> String {
-    let (outcome, fallback) = match row.category() {
-        AssessmentCategory::Held if row.reasons.contains(&UpdateReason::Pinned) => {
-            ("Held", format!("pinned at {}", short(current(row))))
-        }
-        AssessmentCategory::Held => ("Held", format!("keeping {}", short(current(row)))),
-        AssessmentCategory::ChangeAvailable => (
-            "Available",
-            format!(
-                "{} -> {}",
-                short(current(row)),
-                short(row.permitted.as_ref())
-            ),
-        ),
-        AssessmentCategory::Unknown
-            if row.reasons.contains(&UpdateReason::NotAssessedAfterFailure) =>
-        {
-            ("Unknown", "not checked after an earlier failure".into())
-        }
-        AssessmentCategory::Unknown => ("Unknown", "could not check for updates".into()),
-        AssessmentCategory::Manual => ("Manual", "updates must be checked manually".into()),
-        AssessmentCategory::Unavailable => (
-            "Unavailable",
-            "no version matches this pack's settings".into(),
-        ),
-        AssessmentCategory::Conflicted => (
-            "Blocked",
-            "required dependency metadata could not be resolved".into(),
-        ),
-    };
-    let additional = row
-        .diagnostic
-        .as_ref()
-        .map(|value| display_line(value).into_owned())
-        .or_else(|| {
-            row.reasons
-                .iter()
-                .find(|reason| !matches!(reason, UpdateReason::Pinned | UpdateReason::ManualSource))
-                .map(|reason| explanation(reason).to_owned())
-        });
-    let mut text = format!("{}: {outcome}\n    Reason: ", display_line(&row.key));
-    if matches!(
-        row.category(),
-        AssessmentCategory::Held | AssessmentCategory::ChangeAvailable
-    ) {
-        text.push_str(&fallback);
-        if let Some(additional) = additional {
-            text.push_str(&format!("\n    {additional}"));
-        }
-    } else {
-        text.push_str(additional.as_deref().unwrap_or(&fallback));
+fn reason(row: &DependencyAssessment) -> String {
+    if let Some(value) = &row.diagnostic {
+        return display_line(value).into_owned();
     }
-    if row.category() == AssessmentCategory::ChangeAvailable && row.selects_earlier_publication() {
-        text.push_str("\n    Your settings choose an earlier published artifact.");
+    if row.reasons.contains(&UpdateReason::Pinned) {
+        return format!("Pinned at {}", short(current(row)));
     }
-    text
-}
-fn row_details(row: &DependencyAssessment, default_preference: &str, lines: &mut Vec<String>) {
-    if row.name != row.key {
-        lines.push(format!("    Name: {}", display_line(&row.name)));
-    }
-    lines.push(format!("    Current: {}", version(current(row))));
-    if let Some(value) = &row.permitted
-        && row
-            .current
-            .as_ref()
-            .is_none_or(|old| !old.same_selection(value))
-    {
-        lines.push(format!(
-            "    Selected by your settings: {}",
-            version(Some(value))
-        ));
-    }
-    if let Some(value) = &row.compatible
-        && row
-            .permitted
-            .as_ref()
-            .is_none_or(|preferred| !preferred.same_selection(value))
-    {
-        lines.push(format!(
-            "    Minecraft/loader match: {}",
-            version(Some(value))
-        ));
-    }
-    if let Some(value) = &row.upstream
-        && row
-            .compatible
-            .as_ref()
-            .is_none_or(|compatible| !compatible.same_selection(value))
-    {
-        lines.push(format!("    Latest listed: {}", version(Some(value))));
-    }
-    if row.release_policy != default_preference {
-        lines.push(format!(
-            "    Version preference: {} ({})",
-            preference(row.release_policy),
-            match row.release_policy_source {
-                "project-default" => "pack default",
-                "operation-override" => "command option",
-                "root-preference" => "dependency setting",
-                value => value,
-            }
-        ));
-    }
-    if row.compatible_matches_release_policy == Some(false) {
-        lines.push("    The Minecraft/loader match differs from the preferred release.".into());
-    }
-    if !row.catalog_complete {
-        lines.push("    The available-version check did not finish.".into());
-    }
-    for reason in row
+    if let Some(reason) = row
         .reasons
         .iter()
-        .filter(|reason| !matches!(reason, UpdateReason::Pinned | UpdateReason::ManualSource))
-        .skip(usize::from(row.diagnostic.is_none()))
+        .find(|reason| !matches!(reason, UpdateReason::ManualSource))
     {
-        lines.push(format!("    {}", explanation(reason)));
+        return explanation(reason).into();
     }
-}
-fn preference(value: &str) -> &str {
-    match value {
-        "prefer-stable" => "prefer stable releases",
-        "stable-only" => "stable releases only",
-        "any" => "include beta and alpha releases",
-        value => value,
+    match row.category() {
+        AssessmentCategory::Held => "Same version".into(),
+        AssessmentCategory::ChangeAvailable if row.selects_earlier_publication() => {
+            "Your settings select an older publication".into()
+        }
+        AssessmentCategory::ChangeAvailable => format!(
+            "{} selected by your settings",
+            short(row.permitted.as_ref())
+        ),
+        AssessmentCategory::Manual => "No provider version check for this source".into(),
+        AssessmentCategory::Unknown => "The version check is incomplete".into(),
+        AssessmentCategory::Unavailable => "No version matches this pack's settings".into(),
+        AssessmentCategory::Conflicted => "Required dependency checks could not finish".into(),
     }
 }
 fn explanation(reason: &UpdateReason) -> &'static str {
@@ -339,6 +396,8 @@ mod tests {
             compatible_matches_release_policy: Some(true),
             key: "c2me-fabric".into(),
             name: "C2ME".into(),
+            project_page: None,
+            version_page: None,
             current: Some(observed("VersionA", None)),
             permitted: Some(observed("VersionA", Some("0.4.0-alpha.0.30+1.21.1"))),
             compatible: Some(observed("VersionA", Some("0.4.0-alpha.0.30+1.21.1"))),
@@ -375,6 +434,65 @@ mod tests {
         }
     }
     #[test]
+    fn details_do_not_expand_routine_holds_but_explicit_held_does() {
+        let mut unchanged = row();
+        unchanged.reasons.clear();
+        unchanged.state = "unchanged";
+        let mut report = report(vec![unchanged]);
+        // update --all supplies a selected provider subset internally, even for one item.
+        report.scope.kind = "selected-author-roots";
+        let machine = serde_json::to_value(&report).unwrap();
+        for details in [false, true] {
+            let hidden = render_with_held(&report, details, false);
+            assert!(hidden.contains("Held"));
+            assert!(!hidden.contains("HELD C2ME"), "{hidden}");
+            let shown = render_with_held(&report, details, true);
+            assert!(
+                shown.contains("HELD C2ME\n    Reason: Same version"),
+                "{shown}"
+            );
+            assert!(matches!(
+                heading(&report.dependencies[0]),
+                ("HELD", StatusTone::Muted)
+            ));
+            assert_eq!(serde_json::to_value(&report).unwrap(), machine);
+        }
+        report.dependencies[0].reasons.push(UpdateReason::Pinned);
+        let pinned = render_with_held(&report, false, false);
+        assert!(pinned.contains("HELD C2ME\n    Reason: Pinned"), "{pinned}");
+        assert!(matches!(
+            heading(&report.dependencies[0]),
+            ("HELD", StatusTone::Warning)
+        ));
+    }
+    #[test]
+    fn failed_lookup_is_visible_without_presenting_saved_choices_as_new_results() {
+        let mut failed = row();
+        failed.catalog_complete = false;
+        failed.reasons = vec![UpdateReason::Deadline];
+        // Previously observed selections can remain useful machine evidence after a failure.
+        failed.permitted = Some(observed("VersionB", Some("cached candidate")));
+        failed.compatible = failed.permitted.clone();
+        failed.upstream = Some(observed("VersionC", Some("cached upstream")));
+        let mut report = report(vec![failed]);
+        report.scope.kind = "all-author-roots";
+        let machine = serde_json::to_value(&report).unwrap();
+        for details in [false, true] {
+            let text = render_with_held(&report, details, false);
+            assert!(text.contains("FAILED C2ME"), "{text}");
+            assert!(text.contains("ran out of time"), "{text}");
+            assert!(
+                !text.contains("HELD C2ME") && !text.contains("UPDATE C2ME"),
+                "{text}"
+            );
+            assert!(
+                !text.contains("    Selected:") && !text.contains("    Latest"),
+                "{text}"
+            );
+            assert_eq!(serde_json::to_value(&report).unwrap(), machine);
+        }
+    }
+    #[test]
     fn earlier_preferred_artifacts_use_publication_time_not_version_labels() {
         for (current_date, permitted_date, earlier) in [
             (
@@ -405,11 +523,18 @@ mod tests {
             let before = serde_json::to_value(&report).unwrap();
             let output = render_findings(&report, false);
             assert_eq!(
-                output.contains("Your settings choose an earlier published artifact."),
+                output.contains("Your settings select an older publication"),
                 earlier,
                 "{output}"
             );
-            assert!(output.contains("0.1 -> 99.0"), "{output}");
+            assert!(
+                output.contains("Current: 0.1 (modrinth:ProjectA@VersionA)"),
+                "{output}"
+            );
+            assert!(
+                output.contains("Selected: 99.0 (modrinth:ProjectA@VersionB)"),
+                "{output}"
+            );
             assert_eq!(serde_json::to_value(&report).unwrap(), before);
         }
     }
@@ -429,7 +554,7 @@ mod tests {
         assert_eq!(before["summary"]["change_available"], 0);
         let plain = render_findings(&report, false);
         assert!(
-            plain.contains("Observed Minecraft/loader alternatives: 1"),
+            plain.contains("Latest: same label (modrinth:ProjectA@VersionB)"),
             "{plain}"
         );
         assert_eq!(serde_json::to_value(&report).unwrap(), before);
@@ -440,7 +565,7 @@ mod tests {
         let report = report(vec![row()]);
         assert_eq!(
             render_findings(&report, false),
-            "Checked 1 of 272 dependencies\n\nVersion checks:\n    Available    0\n    Held         1\n    Unknown      0\n    Manual       0\n    Blocked      0\n    Unavailable  0\n\nc2me-fabric: Held\n    Reason: pinned at 0.4.0-alpha.0.30+1.21.1"
+            "Checked 1 provider dependency\n\nVersion checks:\n    Held               1\n\nHELD C2ME\n    Reason: Pinned at 0.4.0-alpha.0.30+1.21.1\n    Current: 0.4.0-alpha.0.30+1.21.1 (modrinth:ProjectA@VersionA)\n    ID: c2me-fabric"
         );
         let machine = serde_json::to_value(&report).unwrap();
         assert_eq!(machine["schema"], 2);
@@ -464,27 +589,37 @@ mod tests {
         broken.reasons = vec![UpdateReason::InvalidEvidence];
         broken.diagnostic = Some("Invalid provider field files in broken".into());
         let output = render_findings(&report(vec![update, broken]), false);
-        assert!(output.starts_with("Checked 2 of 272 dependencies\nSome checks could not finish; these results are incomplete."));
-        assert!(output.contains("Available    1"));
-        assert!(output.contains("Unknown      1"));
-        assert!(output.contains("menu: Available\n    Reason: 1.0 -> 2.0"));
-        assert!(
-            output.contains("broken: Unknown\n    Reason: Invalid provider field files in broken")
-        );
-        assert!(output.contains("Test updates in Minecraft before using them."));
+        assert!(output.starts_with("Completed 1 of 2 provider version checks"));
+        assert!(output.contains("Potential updates  1"));
+        assert!(output.contains("Failed             1"));
+        assert!(output.contains("UPDATE C2ME\n    Reason: 2.0 selected by your settings"));
+        assert!(output.contains("ID: menu"));
+        assert!(output.contains("FAILED C2ME\n    Reason: Invalid provider field files in broken"));
+        assert!(output.contains("ID: broken"));
+        assert!(!output.contains("Test updates in Minecraft"));
         assert!(!output.contains("Call with --details"));
     }
     #[test]
     fn details_retain_exact_identity_without_repeating_default_bookkeeping() {
-        let report = report(vec![row()]);
+        let mut report = report(vec![row()]);
         let output = render_findings(&report, true);
         assert!(output.contains("Current: 0.4.0-alpha.0.30+1.21.1 (modrinth:ProjectA@VersionA)"));
         assert!(output.contains("Required dependencies: checked"));
         assert!(output.contains("Declared incompatibilities: none found"));
         assert_eq!(output.matches("Version preference:").count(), 1);
-        assert!(output.ends_with("These checks use mod metadata; test changes in Minecraft."));
+        assert!(output.ends_with(&format!("Checked at: {}", report.observed_at)));
+        assert!(!output.contains("test changes in Minecraft"));
         assert!(!output.contains("Call with --details"));
         assert!(!render_findings(&report, false).contains(&report.observed_at));
+        for (source, label) in [
+            ("operation-override", "this command"),
+            ("dependency", "dependency setting"),
+        ] {
+            report.dependencies[0].release_policy_source = source;
+            let output = render_findings(&report, true);
+            assert!(output.contains(&format!("({label})")), "{output}");
+            assert!(!output.contains("operation-override"));
+        }
     }
     #[test]
     fn no_dependencies_is_a_short_noop() {
@@ -513,7 +648,7 @@ mod tests {
             assert!(!output.contains('\u{1b}'));
             assert!(!output.contains('\u{202e}'));
             if details {
-                assert!(output.contains("Name: 日本\\nfalse heading"));
+                assert!(output.contains("HELD 日本\\nfalse heading"));
             }
         }
         assert_eq!(serde_json::to_value(&report).unwrap(), before);

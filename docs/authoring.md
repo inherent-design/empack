@@ -45,6 +45,8 @@ Replace `./pack.mrpack` with your actual archive path. The command shows the des
 
 Use exact dependency keys from `empack.yml` or `empack.lock` when selecting existing dependencies. `add` and `adopt --from` accept source names, provider URLs/IDs and paths to identify new content. Removal does not infer a key from a display title or provider string. Known dependents and file ownership still constrain what can be removed.
 
+Removing a dependency from the manifest does not delete its locked files: `sync` retains them, and they still ship in builds. Sync names retained selections that lack a recorded required path from the current manifest. Use `empack remove KEY` to request content removal; known requirements, incomplete dependency evidence, and edited-file safeguards still apply. `remove --forget` deliberately keeps the locked files.
+
 Imported provider versions are recorded exactly in the lock without creating author pins. Ordinary `sync` keeps those selections; `update` can propose newer permitted versions, and `--apply` is required to apply them. Existing explicit author pins remain holds.
 
 Choose the command from what you edited, not the file extension:

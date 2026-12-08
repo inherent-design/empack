@@ -28,9 +28,11 @@ pub(super) async fn update_with_services(
 }
 async fn run_update(
     session: &dyn Session,
-    options: crate::application::cli::UpdateArgs,
+    mut options: crate::application::cli::UpdateArgs,
     services: impl FnOnce() -> Result<dependencies::AdditionServices>,
 ) -> Result<()> {
+    options.details = (options.details || session.config().app_config().details)
+        && !session.config().app_config().no_details;
     ensure!(
         options.all == options.dependencies.is_empty(),
         crate::application::cli::CommandInputRequired(
@@ -85,6 +87,9 @@ async fn run_update(
                 json: options.json,
                 details: options.details,
                 quiet: options.quiet,
+                held: options.held,
+                no_details: session.config().app_config().no_details,
+                explicit_selection: !options.all,
             },
         )?;
         return Ok(());
@@ -114,6 +119,9 @@ async fn run_update(
                 json: options.json,
                 details: options.details,
                 quiet: options.quiet,
+                held: options.held,
+                no_details: session.config().app_config().no_details,
+                explicit_selection: !options.all,
             },
             mode: if options.apply {
                 ApplicationMode::Apply
