@@ -112,6 +112,23 @@
         "acceptance::server::managed-gui",
         "acceptance::server::bundled-gui"
       ]
+    },
+    "v0810_manual_scope": {
+      "approved_on": "2026-12-07",
+      "reason": "Maintainer explicitly approved all 16 Mac consumer checks (eight launcher/import/server procedures for default and telemetry), deferring Linux/Windows manual variants, Windows browser handoff, and the four separate human tasks. Every automated gate and every actual failed or unrun observation remains preserved.",
+      "platforms": [
+        "macos"
+      ],
+      "procedures": [
+        "acceptance::prism::reference-instance",
+        "acceptance::prism::bundled-instance",
+        "acceptance::consumer::modrinth-import",
+        "acceptance::consumer::curseforge-import",
+        "acceptance::server::managed-console",
+        "acceptance::server::bundled-console",
+        "acceptance::server::managed-gui",
+        "acceptance::server::bundled-gui"
+      ]
     }
   },
   "requirements": [
@@ -18052,7 +18069,9 @@
             "python::test_candidate_qualification.CandidatePolicy.test_v088_manual_scope_requires_mac_servers_without_erasing_other_observations",
             "python::test_candidate_qualification.CandidatePolicy.test_v088_manual_scope_refuses_expansion_or_automated_exclusions",
             "python::test_candidate_qualification.CandidatePolicy.test_v089_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations",
-            "python::test_candidate_qualification.CandidatePolicy.test_v089_manual_scope_refuses_expansion_omission_or_automated_exclusions"
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations",
+            "python::test_candidate_qualification.CandidatePolicy.test_v089_manual_scope_refuses_expansion_omission_or_automated_exclusions",
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_manual_scope_refuses_expansion_omission_or_automated_exclusions"
           ],
           "required_platforms": [
             "linux",
@@ -18067,7 +18086,7 @@
             "Automated and unknown cases cannot be excluded through environment deferrals",
             "Separately approved v0.8.5, v0.8.6 and v0.8.7 manual scopes each require Mac managed Prism/server observations for both products; missing records block, supplied failures remain failures, and the scope never rolls forward",
             "The separately approved v0.8.8 scope requires Mac managed and standalone server console/GUI observations for both products; automated variants stay required, missing records block, supplied failures remain failures, and the scope never rolls forward",
-            "The separately approved v0.8.9 scope requires all eight Mac launcher/import/server procedures for both products (16 observations); automated variants stay mandatory, omissions block, supplied failures remain failures, and the scope never rolls forward."
+            "The separately approved v0.8.9 scope requires all eight Mac launcher/import/server procedures for both products (16 observations); automated variants stay mandatory, omissions block, supplied failures remain failures, and the scope never rolls forward. Separately approved v0.8.10 has the same required observations and safeguards without extending that approval to any later release."
           ]
         },
         {

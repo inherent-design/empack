@@ -137,16 +137,38 @@ pub(super) fn journey() {
     assert_eq!(report["current_runtime"]["minecraft"], "1.21.1");
     assert_eq!(report["proposed_runtime"]["minecraft"], "1.21.2");
     assert_eq!(author_snapshot(root), before);
+    let mut concise = args.to_vec();
+    concise.push("--dry-run");
+    let output = run(&project, &concise);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("Runtime: 1.21.1 | Fabric 0.16.14 | Java 21"),
+        "{text}"
+    );
+    assert!(
+        text.contains("-> 1.21.2 | Fabric 0.16.14 | Java 21"),
+        "{text}"
+    );
+    assert!(
+        text.contains("manual compatibility verification required"),
+        "{text}"
+    );
+    assert!(!text.contains("  before: "), "{text}");
+    assert!(!text.contains("  after: "), "{text}");
+    assert_eq!(author_snapshot(root), before);
     for mode in ["--dry-run", "--yes"] {
         let mut command = args.to_vec();
-        command.push(mode);
+        command.extend([mode, "--details"]);
         let output = run(&project, &command);
         let text = String::from_utf8(output.stdout).unwrap();
         assert!(
-            text.contains("Migration candidate: 1.21.1 / fabric 0.16.14"),
+            text.contains("Runtime: 1.21.1 | Fabric 0.16.14 | Java 21"),
             "{text}"
         );
-        assert!(text.contains("-> 1.21.2 / fabric 0.16.14"), "{text}");
+        assert!(
+            text.contains("-> 1.21.2 | Fabric 0.16.14 | Java 21"),
+            "{text}"
+        );
         for row in report["dependencies"].as_array().unwrap() {
             assert!(
                 text.contains(&format!(

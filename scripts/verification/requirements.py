@@ -83,7 +83,8 @@ def release_manual_scope(document, version):
                                              ("0.8.6-beta", "v086_manual_scope", "2026-11-15", managed),
                                              ("0.8.7-beta", "v087_manual_scope", "2026-11-15", managed),
                                              ("0.8.8-beta", "v088_manual_scope", "2026-11-19", servers),
-                                             ("0.8.9-beta", "v089_manual_scope", "2026-12-06", consumers)]:
+                                             ("0.8.9-beta", "v089_manual_scope", "2026-12-06", consumers),
+                                             ("0.8.10-beta", "v0810_manual_scope", "2026-12-07", consumers)]:
         scope = document.get("gates", {}).get(key)
         if scope is None:
             continue

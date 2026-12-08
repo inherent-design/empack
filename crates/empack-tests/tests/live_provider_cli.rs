@@ -365,7 +365,18 @@ fn selector_journey(
         String::from_utf8_lossy(&preview.stdout),
         String::from_utf8_lossy(&preview.stderr)
     );
-    assert!(rendered.contains("custom-alias: "), "{rendered}");
+    assert!(
+        rendered.lines().any(|line| line.starts_with("REMOVE ")),
+        "{rendered}"
+    );
+    assert!(rendered.contains("ID: custom-alias"), "{rendered}");
+    assert_eq!(author_snapshot(project.dir()), before);
+    let detailed = run(&["--details", "--dry-run", "remove", &query]);
+    assert!(
+        String::from_utf8_lossy(&detailed.stdout).contains(&format!("Selection: {platform}:{id}")),
+        "{}",
+        String::from_utf8_lossy(&detailed.stdout)
+    );
     assert_eq!(author_snapshot(project.dir()), before);
     let result = run(&["--yes", "rm", &query]);
     let rendered = format!(

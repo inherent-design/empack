@@ -175,6 +175,10 @@ class CandidatePolicy(unittest.TestCase):
         self._assert_manual_scope_requires_mac_consumers("0.8.9-beta", "v089_manual_scope", "2026-12-06",
             V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
 
+    def test_v0810_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations(self):
+        self._assert_manual_scope_requires_mac_consumers("0.8.10-beta", "v0810_manual_scope", "2026-12-07",
+            V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
+
     def _assert_manual_scope_requires_mac_consumers(self, release, key, approved, procedures=None,
                                                    excluded_procedure="acceptance::prism::bundled-instance"):
         # Synthetic gate mechanics, never a consumer execution record.
@@ -259,6 +263,10 @@ class CandidatePolicy(unittest.TestCase):
 
     def test_v089_manual_scope_refuses_expansion_omission_or_automated_exclusions(self):
         self._assert_manual_scope_refuses_expansion("0.8.9-beta", "v089_manual_scope", "2026-12-06",
+            V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
+
+    def test_v0810_manual_scope_refuses_expansion_omission_or_automated_exclusions(self):
+        self._assert_manual_scope_refuses_expansion("0.8.10-beta", "v0810_manual_scope", "2026-12-07",
             V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
 
     def _assert_manual_scope_refuses_expansion(self, release, key, approved, procedures=None,
