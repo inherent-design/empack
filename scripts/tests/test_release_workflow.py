@@ -187,6 +187,8 @@ class ReleaseChannelContracts(unittest.TestCase):
         self.assertRegex(hosts, r'java: "21\.0\.3"\s+distribution: microsoft')
         self.assertIn("os: macos-26", hosts)
         self.assertIn("name: bootstrap-jar", hosts)
+        self.assertIn('if: inputs.version != \'\'', hosts)
+        self.assertIn('scripts/prepare-release.py --version "${RELEASE_VERSION#v}"', hosts)
         self.assertIn("bootstrap/tests/test_bootstrap.py", hosts)
         self.assertIn("scripts/check-prism-bootstrap.py --prism-source .git/prism-source", hosts)
         self.assertIn("bootstrap/target/prism-bootstrap.json", hosts)

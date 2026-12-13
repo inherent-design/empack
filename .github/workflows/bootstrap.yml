@@ -56,6 +56,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust-toolchain
+      - name: Stamp the downloaded bootstrap's native release inputs
+        if: inputs.version != ''
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: python3 scripts/prepare-release.py --version "${RELEASE_VERSION#v}" --output .git/bootstrap-inputs.json
       - uses: actions/download-artifact@v8
         with:
           name: bootstrap-jar
@@ -137,6 +142,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust-toolchain
+      - name: Stamp the downloaded bootstrap's native release inputs
+        if: inputs.version != ''
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: python3 scripts/prepare-release.py --version "${RELEASE_VERSION#v}" --output .git/bootstrap-inputs.json
       - uses: actions/download-artifact@v8
         with:
           name: bootstrap-jar

@@ -148,6 +148,11 @@ impl CliConfig {
     /// the process directly.
     pub fn load_for_process() -> Result<CliLoad, ConfigError> {
         let args: Vec<_> = std::env::args_os().collect();
+        Self::load_process_arguments(args)
+    }
+
+    /// Load admitted process arguments, retaining display-before-dotenv behavior.
+    pub fn load_process_arguments(args: Vec<OsString>) -> Result<CliLoad, ConfigError> {
         if let Ok(display @ CliLoad::Display(_)) = Self::load_for_process_from(&args) {
             return Ok(display);
         }

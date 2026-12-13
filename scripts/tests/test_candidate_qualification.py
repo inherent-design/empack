@@ -179,6 +179,77 @@ class CandidatePolicy(unittest.TestCase):
         self._assert_manual_scope_requires_mac_consumers("0.8.10-beta", "v0810_manual_scope", "2026-12-07",
             V089_CONSUMERS, "acceptance::desktop::windows-download-handoff")
 
+    def _hotfix_ci_scope(self):
+        self.document["gates"] = {"v0810_hotfix_manual_scope": dict(
+            approved_on="2026-12-12", reason="Synthetic maintainer-selected CI-only patch scope",
+            platforms=[], procedures=[])}
+        row = next(row for row in self.document["requirements"] if row["id"] == "UX-001")
+        for index, (identity, definition) in enumerate(declared_procedures().items()):
+            if definition["boundary"] not in row["evidence_tiers"]:
+                row["evidence_tiers"].append(definition["boundary"])
+            row["cases"].append(dict(id=f"UX-001.operator-{index}", boundary=definition["boundary"],
+                test_ids=[identity], required_platforms=definition["platforms"],
+                required_product_features=["default", "telemetry"]))
+        return row
+
+    def test_v0810_hotfix_ci_scope_preserves_deferred_results_and_requires_automation(self):
+        self._hotfix_ci_scope()
+        result = self.evaluate("0.8.10-beta.1")
+        self.assertEqual(result["status"], "PASS", "synthetic gate mechanics, never runtime evidence")
+        row = next(row for row in result["acceptance"]["requirements"] if row["id"] == "UX-001")
+        for case in row["cases"][1:]:
+            self.assertEqual((case["status"], case["release_status"]), ("NOT_RUN", "DEFERRED"))
+            self.assertFalse(case["required_for_release"])
+            self.assertTrue(all(not variant["required_for_release"] for variant in case["variants"]))
+        self.assertEqual(len(result["deferred_environment_cases"]), len(declared_procedures()))
+        self.assertEqual(self.evaluate("0.8.10-beta")["status"], "BLOCKED")
+        self.assertEqual(self.evaluate("0.8.11-beta")["status"], "BLOCKED")
+        self.evidence[0]["tests"][0]["status"] = "FAIL"
+        self.assertEqual(self.evaluate("0.8.10-beta.1")["status"], "FAIL")
+        self.evidence = []
+        self.package_proofs = set()
+        self.assertEqual(self.evaluate("0.8.10-beta.1")["status"], "BLOCKED")
+
+    def test_v0810_hotfix_ci_scope_keeps_failures_and_qualification_recheck(self):
+        self._hotfix_ci_scope()
+        release = "0.8.10-beta.1"
+        result = self.evaluate(release)
+        result.update(schema=1, kind="release-candidate-qualification", source_revision=REVISION,
+                      version=release, archive_evidence_sha256="b" * 64)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "candidate.json"
+            write_json(path, result)
+            check_qualification(path, sha256(path), REVISION, release, "b" * 64, document=self.document)
+            changed = copy.deepcopy(result)
+            row = next(row for row in changed["acceptance"]["requirements"] if row["id"] == "UX-001")
+            row["cases"][0].update(required_for_release=False, release_status="DEFERRED")
+            write_json(path, changed)
+            with self.assertRaisesRegex(ValueError, "required observations"):
+                check_qualification(path, sha256(path), REVISION, release, "b" * 64, document=self.document)
+        failed = dict(source_revision=REVISION, kind="operator-acceptance",
+            test_id="acceptance::prism::reference-instance", boundary="C", platform="windows",
+            target="x86_64-pc-windows-msvc", features="default", status="FAIL",
+            receipt_sha256="d" * 64, artifact_sha256="f" * 64,
+            created_at="2026-12-12T22:00:00+00:00", operator=dict(id="synthetic", role="maintainer"),
+            environment=dict(), evidence_scope="Synthetic policy data", procedures_sha256="e" * 64)
+        observed = evaluate_requirements(self.document, self.classification, self.evidence,
+            REVISION, release, self.package_proofs, acceptance_evidence=[failed])
+        self.assertEqual(observed["status"], "FAIL", "deferred observed failures remain failures")
+
+    def test_v0810_hotfix_ci_scope_refuses_expansion_and_unbound_case_exclusion(self):
+        from verification.requirements import release_variant_required
+        self._hotfix_ci_scope()
+        original = copy.deepcopy(self.document["gates"]["v0810_hotfix_manual_scope"])
+        for field, value in [("platforms", ["macos"]), ("procedures", ["fixture::command"]),
+                             ("approved_on", "2026-12-13"), ("reason", "")]:
+            with self.subTest(field=field):
+                self.document["gates"]["v0810_hotfix_manual_scope"] = dict(original, **{field: value})
+                with self.assertRaisesRegex(ValueError, "manual scope"):
+                    self.evaluate("0.8.10-beta.1")
+        self.document["gates"]["v0810_hotfix_manual_scope"] = original
+        self.assertTrue(release_variant_required(dict(id="unbound-automatic", test_ids=[]),
+            dict(platform="windows"), set(), original))
+
     def _assert_manual_scope_requires_mac_consumers(self, release, key, approved, procedures=None,
                                                    excluded_procedure="acceptance::prism::bundled-instance"):
         # Synthetic gate mechanics, never a consumer execution record.

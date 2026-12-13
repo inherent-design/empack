@@ -3,13 +3,34 @@ use empack_lib::application::{CliConfig, CliLoad, EmpackExitCode, classify_error
 use empack_lib::primitives::ConfigError;
 
 mod bootstrap;
+mod bootstrap_arguments;
 
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     // Only the process parent supplies this channel. Project dotenv configuration
     // must not create or replace an invocation's cancellation connection.
     let bootstrap_descriptor = std::env::var_os("EMPACK_BOOTSTRAP_CONTROL");
-    let mut config = match CliConfig::load_for_process() {
+    let mut args: Vec<_> = std::env::args_os().collect();
+    if args.len() == 2 && args[1] == "--bootstrap-arguments-protocol" {
+        println!("{}", bootstrap_arguments::PROTOCOL);
+        return EmpackExitCode::Success.as_process_exit_code();
+    }
+    if args.len() == 2 && args[1] == "--bootstrap-arguments" {
+        match bootstrap_arguments::receive(bootstrap_descriptor.as_deref()) {
+            Ok(received) => {
+                args.truncate(1);
+                args.extend(received);
+            }
+            Err(error) => {
+                eprintln!(
+                    "Error: {}",
+                    empack_lib::terminal::display_text(&error.to_string())
+                );
+                return EmpackExitCode::Usage.as_process_exit_code();
+            }
+        }
+    }
+    let mut config = match CliConfig::load_process_arguments(args) {
         Ok(CliLoad::Ready(config)) => *config,
         Ok(CliLoad::Display(message)) => {
             print!("{message}");

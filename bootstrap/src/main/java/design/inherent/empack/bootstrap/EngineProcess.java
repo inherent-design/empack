@@ -3,6 +3,7 @@ package design.inherent.empack.bootstrap;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.DataOutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -13,6 +14,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -37,6 +41,16 @@ final class EngineProcess {
         } catch (IOException unsupported) {
             throw new IOException("Selected engine lacks bootstrap cancellation protocol 1; "
                     + "use empack 0.8.5-beta or a newer compatible engine", unsupported);
+        }
+        if (windows()) {
+            try {
+                if (!probe(engine, "--bootstrap-arguments-protocol").equals("empack-bootstrap-arguments/1")) {
+                    throw new IOException("Unexpected bootstrap argument protocol response");
+                }
+            } catch (IOException unsupported) {
+                throw new IOException("Selected engine lacks Windows bootstrap argument transport; "
+                        + "use the matching 0.8.10-beta.1 or newer engine and bootstrap", unsupported);
+            }
         }
     }
 
@@ -80,9 +94,22 @@ final class EngineProcess {
     }
 
     static int execute(List<String> command, Path directory) throws IOException, InterruptedException {
+        return execute(command, directory, windows());
+    }
+
+    private static boolean windows() {
+        return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows");
+    }
+
+    static int execute(List<String> command, Path directory, boolean transferArguments)
+            throws IOException, InterruptedException {
         Integer completed = null;
-        try (Control control = new Control()) {
-            ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
+        List<String> arguments = transferArguments ? new ArrayList<>(command.subList(1, command.size())) : null;
+        try (Control control = new Control(arguments)) {
+            // Only a fixed ASCII selector crosses Windows' legacy Java command
+            // encoder. Typed arguments stay in memory, separate from game stdin.
+            ProcessBuilder builder = new ProcessBuilder(transferArguments
+                    ? Arrays.asList(command.get(0), "--bootstrap-arguments") : command).inheritIO();
             if (directory != null) builder.directory(directory.toFile());
             builder.environment().put("EMPACK_BOOTSTRAP_CONTROL", control.descriptor());
             Process process = builder.start();
@@ -138,10 +165,24 @@ final class EngineProcess {
         private final ServerSocket server;
         private final String nonce;
         private Socket peer;
+        private Socket argumentPeer;
+        private final List<String> arguments;
+        private boolean argumentsClaimed;
         private boolean closed;
         private boolean cancelled;
 
-        Control() throws IOException {
+        Control(List<String> arguments) throws IOException {
+            this.arguments = arguments;
+            if (arguments != null) {
+                long units = 0;
+                if (arguments.size() > 16384) throw new IOException("Bootstrap argument count exceeds 16384");
+                for (String argument : arguments) {
+                    units += argument.length();
+                    if (argument.indexOf('\0') >= 0 || units > 524288) {
+                        throw new IOException("Bootstrap arguments contain NUL or exceed 524288 UTF-16 units");
+                    }
+                }
+            }
             byte[] random = new byte[32];
             new SecureRandom().nextBytes(random);
             nonce = Digests.hex(random);
@@ -167,6 +208,31 @@ final class EngineProcess {
                     int value;
                     while (hello.size() < 128 && (value = input.read()) != -1 && value != '\n') {
                         hello.write(value);
+                    }
+                    byte[] argumentHello = ("empack-bootstrap-arguments/1 " + nonce).getBytes(StandardCharsets.US_ASCII);
+                    if (MessageDigest.isEqual(hello.toByteArray(), argumentHello)) {
+                        synchronized (this) {
+                            if (closed || arguments == null || argumentsClaimed) {
+                                candidate.close();
+                                continue;
+                            }
+                            argumentsClaimed = true;
+                            argumentPeer = candidate;
+                        }
+                        try {
+                            DataOutputStream output = new DataOutputStream(candidate.getOutputStream());
+                            output.write("READY\n".getBytes(StandardCharsets.US_ASCII));
+                            output.writeInt(arguments.size());
+                            for (String argument : arguments) {
+                                output.writeInt(argument.length());
+                                for (int i = 0; i < argument.length(); i++) output.writeChar(argument.charAt(i));
+                            }
+                            output.flush();
+                        } finally {
+                            closeCandidate(candidate);
+                            synchronized (this) { argumentPeer = null; }
+                        }
+                        continue;
                     }
                     byte[] expected = ("empack-bootstrap/1 " + nonce).getBytes(StandardCharsets.US_ASCII);
                     if (!MessageDigest.isEqual(hello.toByteArray(), expected)) {
@@ -212,6 +278,7 @@ final class EngineProcess {
 
         synchronized void cancel() throws IOException {
             cancelled = true;
+            if (argumentPeer != null) argumentPeer.close();
             // Keep listening if cancellation races native startup: authenticate
             // first, then deliver cancellation before waiting for its outcome.
             if (peer != null) {
@@ -225,6 +292,7 @@ final class EngineProcess {
             if (closed) return;
             closed = true;
             try {
+                if (argumentPeer != null) argumentPeer.close();
                 if (peer != null) peer.close();
             } finally {
                 server.close();

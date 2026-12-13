@@ -129,6 +129,12 @@
         "acceptance::server::managed-gui",
         "acceptance::server::bundled-gui"
       ]
+    },
+    "v0810_hotfix_manual_scope": {
+      "approved_on": "2026-12-12",
+      "reason": "Maintainer explicitly deferred all manual checks for this patch and selected CI/CD acceptance, including strengthened Windows bootstrap smoke coverage. Every automated native, JVM, archive, platform, specification, and tooling gate remains required; deferred manual observations remain unrun and supplied failures still block.",
+      "platforms": [],
+      "procedures": []
     }
   },
   "requirements": [
@@ -18073,7 +18079,10 @@
             "python::test_candidate_qualification.CandidatePolicy.test_v089_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations",
             "python::test_candidate_qualification.CandidatePolicy.test_v0810_manual_scope_requires_all_sixteen_mac_consumers_without_erasing_other_observations",
             "python::test_candidate_qualification.CandidatePolicy.test_v089_manual_scope_refuses_expansion_omission_or_automated_exclusions",
-            "python::test_candidate_qualification.CandidatePolicy.test_v0810_manual_scope_refuses_expansion_omission_or_automated_exclusions"
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_manual_scope_refuses_expansion_omission_or_automated_exclusions",
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_preserves_deferred_results_and_requires_automation",
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_keeps_failures_and_qualification_recheck",
+            "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_refuses_expansion_and_unbound_case_exclusion"
           ],
           "required_platforms": [
             "linux",

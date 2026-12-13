@@ -50,10 +50,26 @@ fn cli_bootstrap_probe_ignores_configuration_and_cannot_execute_work() {
         .success()
         .stdout("empack-bootstrap/1\n")
         .stderr("");
+    command(&project)
+        .env("EMPACK_CPU_JOBS", "invalid")
+        .env("EMPACK_COLOR", "invalid")
+        .args(["--bootstrap-arguments-protocol"])
+        .assert()
+        .success()
+        .stdout("empack-bootstrap-arguments/1\n")
+        .stderr("");
+    command(&project)
+        .env_remove("EMPACK_BOOTSTRAP_CONTROL")
+        .args(["--bootstrap-arguments"])
+        .assert()
+        .failure()
+        .stdout("");
     for arguments in [
         vec!["--bootstrap-protocol", "status"],
         vec!["--bootstrap-protocol", "--yes"],
         vec!["--bootstrap-protocol", "--bootstrap-protocol"],
+        vec!["--bootstrap-arguments-protocol", "status"],
+        vec!["--bootstrap-arguments", "status"],
     ] {
         command(&project).args(arguments).assert().failure();
     }

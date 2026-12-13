@@ -90,6 +90,12 @@ Author schema 6, bindings schema 1, lock schema 3 and native release schema 2 ar
 
 Keep a full backup before recreating a manifest or re-importing a supported archive. Work in a new author directory, preserve pins, bindings, sources and templates, and verify the resulting inventories. An untracked file is not automatically safe to replace because an older tool once generated it. Explicit adoption describes and verifies existing files; it does not grant blanket overwrite authority. Do not run schema reconstruction against a live installed instance or player world.
 
+## Windows Prism wrapper repair
+
+If preparation says it updated the managed Java command, launch the instance once more. Prism 11.1.1 retains the old wrapper command for the current launch and reloads it on the next one. Keep `.empack-tools` and the managed launcher settings together. If the selected Java changes, preparation may request this relaunch again. A custom or ambiguous command is left unchanged; retain its diagnostic rather than repeatedly launching or replacing the entire configuration.
+
+The hotfix also preserves quote-bearing arguments during the Java-to-native Windows handoff. It cannot recover characters already replaced before the bootstrap JVM receives them.
+
 ## Bootstrap encoding appendix
 
 Keep `.empack-tools` intact when moving a managed distribution. Generated commands select its JAR and UTF-8 invocation files through relative paths and set `-Dfile.encoding=UTF-8` for the bootstrap only. Pack names and other metadata remain Unicode data; a non-English display name is not itself an invalid pack.

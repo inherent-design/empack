@@ -13,6 +13,8 @@ public final class FixtureMain {
         if (args[0].equals("arguments-file")) {
             String document = new String(Files.readAllBytes(Paths.get(args[1])), StandardCharsets.UTF_8);
             main(new com.google.gson.Gson().fromJson(document, String[].class));
+        } else if (args[0].equals("transferred-engine")) {
+            System.exit(EngineProcess.execute(java.util.Arrays.asList(args).subList(1, args.length), null, true));
         } else if (args[0].equals("prism-wrapper-command")) {
             value(PrismWrapper.command(args[1]));
         } else if (args[0].equals("prism-wrapper-repair")) {

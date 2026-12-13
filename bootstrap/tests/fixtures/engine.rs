@@ -1,8 +1,18 @@
 //! Small native executable for testing Java/native argument, stream and exit boundaries.
 use std::io::{Read, Write};
+#[path = "../../../crates/empack/src/bootstrap_arguments.rs"]
+mod bootstrap_arguments;
 
 fn main() {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--bootstrap-arguments-protocol"] {
+        if std::env::var("EMPACK_FIXTURE_ARGUMENT_PROTOCOL").as_deref() == Ok("missing") { std::process::exit(2); }
+        println!("{}", bootstrap_arguments::PROTOCOL); return;
+    }
+    if args == ["--bootstrap-arguments"] {
+        args = bootstrap_arguments::receive(std::env::var_os("EMPACK_BOOTSTRAP_CONTROL").as_deref())
+            .unwrap().into_iter().map(|s| s.into_string().unwrap()).collect();
+    }
     if args == ["--version"] {
         println!(
             "empack {}",

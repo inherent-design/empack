@@ -84,13 +84,15 @@ def release_manual_scope(document, version):
                                              ("0.8.7-beta", "v087_manual_scope", "2026-11-15", managed),
                                              ("0.8.8-beta", "v088_manual_scope", "2026-11-19", servers),
                                              ("0.8.9-beta", "v089_manual_scope", "2026-12-06", consumers),
-                                             ("0.8.10-beta", "v0810_manual_scope", "2026-12-07", consumers)]:
+                                             ("0.8.10-beta", "v0810_manual_scope", "2026-12-07", consumers),
+                                             ("0.8.10-beta.1", "v0810_hotfix_manual_scope", "2026-12-12", set())]:
         scope = document.get("gates", {}).get(key)
         if scope is None:
             continue
         if (not isinstance(scope, dict)
                 or set(scope) != {"approved_on", "reason", "platforms", "procedures"}
-                or scope["approved_on"] != approved or scope["platforms"] != ["macos"]
+                or scope["approved_on"] != approved
+                or scope["platforms"] != ([] if release == "0.8.10-beta.1" else ["macos"])
                 or not isinstance(scope["reason"], str) or not scope["reason"].strip()
                 or not isinstance(scope["procedures"], list)
                 or not all(isinstance(value, str) for value in scope["procedures"])
@@ -147,7 +149,7 @@ def release_deferrals(document, version):
 def release_variant_required(case, variant, deferred, manual):
     if case["id"] in deferred:
         return False
-    if manual is not None and all(test in manual["procedures"] for test in case["test_ids"]):
+    if manual is not None and case["test_ids"] and all(test in manual["procedures"] for test in case["test_ids"]):
         return variant["platform"] in manual["platforms"]
     return True
 

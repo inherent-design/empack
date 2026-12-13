@@ -105,7 +105,8 @@ class BootstrapTests(unittest.TestCase):
         # Unicode static inputs have their own required file-route test below.
         # Literal JVM ingress limits are retained by probe_encoding.py, not
         # silently treated as successful Unicode consumer qualification.
-        args = ["--", "value with spaces", "ASCII", "", "line\nbreak", "$(display only)"]
+        args = ["--", "value with spaces", "ASCII", "", "line\nbreak", "$(display only)",
+                'quoted"value', '"whole"', '"a"b"', "C:\\literal\\tail\\", "--after-quote"]
         data = b"console input\n\x00\xff"
         result = self.invoke("--engine-version", "0.8.5-beta", "--engine", str(self.engine),
                              "--", "--fixture-argv", *args, input=data)
@@ -130,7 +131,8 @@ class BootstrapTests(unittest.TestCase):
             (original / ".minecraft").mkdir()
             shutil.copyfile(JAR, tools / "empack-bootstrap.jar")
             shutil.copy2(self.engine, tools / ("empack.exe" if os.name == "nt" else "empack"))
-            arguments = ["--fixture-argv", "日本語", "café", "😀", "", "line\nbreak", "--"]
+            arguments = ["--fixture-argv", "日本語", "café", "😀", "", "line\nbreak", "--",
+                         'quoted"value', '"whole"', "--after-quote"]
             document = {"schema": "empack-bootstrap-invocation/1", "engine_version": "0.8.5-beta",
                         "arguments": arguments, "append_arguments": True}
             record = tools / "launch.json"
@@ -159,6 +161,27 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn(dynamic[1].encode(), before)
             self.assertEqual(sorted(p.name for p in (relocated / ".empack-tools").iterdir()),
                              sorted(["launch.json", "empack-bootstrap.jar", "empack.exe" if os.name == "nt" else "empack"]))
+
+    def test_authenticated_argument_transfer_preserves_exact_values_and_streams(self):
+        values = ["", "日本語 😀", 'quoted"value', '"whole"', "C:\\tail\\", "${HOME}", "--after"]
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder) / "synthetic.json"
+            record.write_text(json.dumps(["transferred-engine", str(self.engine), "--fixture-argv", *values]), encoding="utf-8")
+            result = subprocess.run([JAVA, "-cp", os.pathsep.join([str(JAR), str(ROOT / "target/test-classes")]),
+                                     "design.inherent.empack.bootstrap.FixtureMain", "arguments-file", str(record)],
+                                    input=b"separate input\x00\xff", capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 7, result.stderr)
+            count = struct.unpack(">I", result.stdout[:4])[0]
+            self.assertEqual(count, len(values))
+            offset, actual = 4, []
+            for _ in range(count):
+                length = struct.unpack_from(">I", result.stdout, offset)[0]
+                offset += 4
+                actual.append(result.stdout[offset:offset + length].decode("utf-8"))
+                offset += length
+            self.assertEqual(actual, values)
+            self.assertEqual(result.stdout[offset:], b"separate input\x00\xff")
+            self.assertEqual(result.stderr, b"fixture returned 7\n")
 
     def test_invocation_file_rejects_invalid_inputs_without_delegation(self):
         document = {"schema": "empack-bootstrap-invocation/1", "engine_version": "0.8.5-beta",
