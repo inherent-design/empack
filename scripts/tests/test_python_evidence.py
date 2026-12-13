@@ -174,6 +174,16 @@ class PythonAdmission(unittest.TestCase):
             record = fixture(root, output)
             self.assertEqual(inspect_python_evidence(output / "receipt.json", REVISION, root)["status"], "PASS")
             events = json.loads((output / "events.json").read_text())
+            from verification.python_tests import execution_observations
+            inventory = json.loads((output / "inventory.json").read_text())
+            record["execution_observed"] = execution_observations(inventory, events)
+            write_json(output / "receipt.json", record)
+            self.assertEqual(inspect_python_evidence(output / "receipt.json", REVISION, root)["status"], "PASS")
+            record["execution_observed"]["completed"] += 1
+            write_json(output / "receipt.json", record)
+            with self.assertRaisesRegex(ValueError, "execution observations"):
+                inspect_python_evidence(output / "receipt.json", REVISION, root)
+            del record["execution_observed"]  # Historical receipts without this additive field still decode.
             events[1]["status"] = "FAIL"
             write_json(output / "events.json", events)
             record["events_sha256"] = sha256(output / "events.json")
@@ -205,11 +215,43 @@ class PythonAdmission(unittest.TestCase):
         inventory = dict(schema=1, source="unittest-loader", tests=[dict(id="case", ignored=False)])
         good = dict(tests=[dict(id="python::case", boundary="U")])
         compare_inventory(inventory, good)
+        with self.assertRaisesRegex(ValueError, "Unclassified.*python::case"):
+            compare_inventory(inventory, dict(tests=[]))
         for change in [dict(tests=[]), dict(tests=good["tests"] * 2),
                        dict(tests=[dict(id="python::case", boundary="C")]),
                        dict(tests=[dict(id="python::other", boundary="U")])]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare_inventory(inventory, change)
+
+        # Run the real fixed worker with a tiny suite: bad registration must
+        # refuse before the test body has an effect; valid registration runs it.
+        import contextlib
+        import importlib.util
+        from verification.python_tests import ROOT, execution_observations
+        spec = importlib.util.spec_from_file_location("fixed_python_worker", ROOT / "scripts/python-test-driver.py")
+        worker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(worker)
+        calls = []
+        class WorkerCase(unittest.TestCase):
+            def test_effect(self):
+                calls.append("executed")
+        case = WorkerCase("test_effect")
+        observed_inventory = dict(schema=1, source="unittest-loader",
+                                  tests=[dict(id=case.id(), ignored=False)])
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
+            output = Path(temporary)
+            suite = unittest.TestSuite([case])
+            self.assertEqual(worker.execute_suite(suite, observed_inventory, dict(tests=[]), output, "linux"), 1)
+            self.assertEqual(calls, [])
+            self.assertEqual(json.loads((output / "events.json").read_text()), [])
+            self.assertIn(case.id(), json.loads((output / "admission.json").read_text())["reason"])
+            approved = dict(tests=[dict(id="python::" + case.id(), boundary="U")])
+            (output / "valid").mkdir()
+            self.assertEqual(worker.execute_suite(suite, observed_inventory, approved, output / "valid", "linux"), 0)
+            self.assertEqual(calls, ["executed"])
+            events = json.loads((output / "valid/events.json").read_text())
+            evidence = execution_observations(observed_inventory, events)
+            self.assertEqual((evidence["started"], evidence["completed"], evidence["status"]), (1, 1, "PASS"))
         for platforms, reason in (([], "empty"), (["windows", "windows"], "duplicate"),
                                   (["unknown"], "unsupported"), (["linux"], ""), (["linux"], 1)):
             change = dict(tests=[dict(id="python::case", boundary="U", platforms=platforms,

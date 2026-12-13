@@ -6,14 +6,12 @@ Start with the task you want to finish. Use the documentation from your installe
 
 The [first-pack walkthrough](../README.md#make-your-first-pack) covers installation, adding a mod, exporting, and opening the result. Continue with the guide for your next change:
 
-| Task                                                     | Guide                                    |
-| -------------------------------------------------------- | ---------------------------------------- |
-| Import a pack, edit its files, or add and remove content | [Pack authoring](authoring.md)           |
-| Check current files or preview newer versions            | [Checks and updates](updates.md)         |
-| Select a launcher or server archive                      | [Distribution choices](distributions.md) |
-| Edit sources, pins, runtime settings, or build profiles  | [Manifest reference](manifest.md)        |
-| Build archives in GitHub Actions                         | [Project automation](automation.md)      |
-| Offer signed updates from your own host                  | [Publishing](publishing.md)              |
+- [Pack authoring](authoring.md): import a pack, edit its files, or add and remove content
+- [Checks and updates](updates.md): check current files or preview newer versions
+- [Distribution choices](distributions.md): select a launcher or server archive
+- [Manifest reference](manifest.md): edit sources, pins, runtime settings, or build profiles
+- [Project automation](automation.md): build archives in GitHub Actions
+- [Publishing](publishing.md): offer signed updates from your own host
 
 ## Install and run a pack
 
@@ -25,18 +23,11 @@ For a failed or interrupted task, start with [Troubleshooting](troubleshooting.m
 
 Begin with [Contributing](../CONTRIBUTING.md) and [Development setup](development.md). Library users can start with the [crate API overview](../crates/empack-lib/src/lib.rs); generated Rust API documentation owns callable signatures and examples.
 
-| Question                                                       | Owner                                                                                      |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| How is a command planned and applied?                          | [Design contracts](design/README.md)                                                       |
-| Which invariants have executable models and proofs?            | [Bend and Lean specifications](../spec/README.md)                                          |
-| Which checks should I run for a change?                        | [Testing](testing.md)                                                                      |
-| How are native process and consumer boundaries checked?        | [Native verification](testing-native.md)                                                   |
-| How is an exact release qualified and published?               | [Release verification](releasing.md) and [consumer acceptance](verification-acceptance.md) |
-| How are dependencies and tools updated?                        | [Dependency maintenance](dependencies.md)                                                  |
-| Which review material is useful, and what can be consolidated? | [Review scope and markers](review-scope.md)                                                |
-| How should docs, help, and diagnostics be written?             | [Writing and information ownership](writing.md)                                            |
-| How do provider identities and downloads differ?               | [Modrinth](reference/MODRINTH.md) and [CurseForge](reference/CURSEFORGE.md)                |
-
-## Proposals and historical decisions
-
-[v0.9 browser authoring](candidates/v0.9.0-beta-browser-authoring.md) is a proposal, not an available browser application. [v0.8.9 contract decisions](candidates/v0.8.9-contracts.md) retain the selected scope and its exclusions; current behavior is explained in the linked user guides and design contracts. Run-specific results belong to their tested source and artifacts.
+- [Design contracts](design/README.md): planning, execution, and publication
+- [Bend and Lean specifications](../spec/README.md): modeled invariants and their limits
+- [Testing](testing.md): choosing checks for a change
+- [Native verification](testing-native.md): process, terminal, and consumer boundaries
+- [Release verification](releasing.md) and [consumer acceptance](verification-acceptance.md): qualifying and publishing exact products
+- [Dependency maintenance](dependencies.md): reviewing dependency and tool updates
+- [Writing and information ownership](writing.md): writing docs, help, and diagnostics
+- [Modrinth](reference/MODRINTH.md) and [CurseForge](reference/CURSEFORGE.md): provider identities and downloads

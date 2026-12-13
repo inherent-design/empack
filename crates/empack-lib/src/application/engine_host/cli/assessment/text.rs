@@ -71,6 +71,9 @@ fn heading(row: &DependencyAssessment) -> (&'static str, StatusTone) {
         return ("INCOMPLETE", Warning);
     }
     match row.category() {
+        AssessmentCategory::ChangeAvailable if row.selects_earlier_publication() => {
+            ("CHANGE", Warning)
+        }
         AssessmentCategory::ChangeAvailable => ("UPDATE", Success),
         AssessmentCategory::Held => ("HELD", if routine_hold(row) { Muted } else { Warning }),
         AssessmentCategory::Unknown
@@ -142,6 +145,7 @@ fn findings(report: &UpdateAssessment, details: bool, held: bool) -> Vec<Line> {
                 "Potential updates"
             },
         ),
+        ("CHANGE", "Older selections"),
         ("HELD", "Held"),
         ("FAILED", "Failed"),
         ("INCOMPLETE", "Incomplete"),
@@ -213,17 +217,28 @@ fn findings(report: &UpdateAssessment, details: bool, held: bool) -> Vec<Line> {
             )));
         }
         out.push(Line::Text(format!("    ID: {}", display_line(&row.key))));
+        let version_label = if row
+            .current
+            .as_ref()
+            .zip(row.permitted.as_ref())
+            .is_some_and(|(current, selected)| !current.same_selection(selected))
+        {
+            "Selected version URL"
+        } else {
+            "Version URL"
+        };
         for (label, value) in [
             ("Project page", &row.project_page),
-            ("Version URL", &row.version_page),
+            (version_label, &row.version_page),
         ] {
             if let Some(value) = value {
                 out.push(Line::Text(format!("    {label}: {}", display_line(value))));
             }
         }
-        if details
-            && (row.release_policy != report.release_policy
-                || row.release_policy_source != "project-default")
+        if (!details && row.selects_earlier_publication())
+            || (details
+                && (row.release_policy != report.release_policy
+                    || row.release_policy_source != "project-default"))
         {
             let origin = match row.release_policy_source {
                 "operation-override" => "this command",
@@ -292,15 +307,7 @@ fn findings(report: &UpdateAssessment, details: bool, held: bool) -> Vec<Line> {
     out
 }
 fn current(row: &DependencyAssessment) -> Option<&ObservedVersion> {
-    let value = row.current.as_ref()?;
-    if value.version.is_some() {
-        return Some(value);
-    }
-    [&row.permitted, &row.compatible, &row.upstream]
-        .into_iter()
-        .flatten()
-        .find(|candidate| candidate.same_selection(value) && candidate.version.is_some())
-        .or(Some(value))
+    row.current.as_ref()
 }
 fn short(value: Option<&ObservedVersion>) -> std::borrow::Cow<'_, str> {
     display_line(value.map_or("not recorded", |value| {
@@ -398,7 +405,7 @@ mod tests {
             name: "C2ME".into(),
             project_page: None,
             version_page: None,
-            current: Some(observed("VersionA", None)),
+            current: Some(observed("VersionA", Some("0.4.0-alpha.0.30+1.21.1"))),
             permitted: Some(observed("VersionA", Some("0.4.0-alpha.0.30+1.21.1"))),
             compatible: Some(observed("VersionA", Some("0.4.0-alpha.0.30+1.21.1"))),
             upstream: None,
@@ -527,6 +534,12 @@ mod tests {
                 earlier,
                 "{output}"
             );
+            assert_eq!(output.contains("CHANGE "), earlier, "{output}");
+            assert_eq!(output.contains("Older selections   1"), earlier, "{output}");
+            assert_eq!(output.contains("UPDATE "), !earlier, "{output}");
+            if earlier {
+                assert!(output.contains("Version preference:"), "{output}");
+            }
             assert!(
                 output.contains("Current: 0.1 (modrinth:ProjectA@VersionA)"),
                 "{output}"
@@ -611,6 +624,15 @@ mod tests {
         assert!(!output.contains("test changes in Minecraft"));
         assert!(!output.contains("Call with --details"));
         assert!(!render_findings(&report, false).contains(&report.observed_at));
+        // Optional producer facts stay absent; presentation must not borrow
+        // a current label from another observation with the same identity.
+        report.dependencies[0].current.as_mut().unwrap().version = None;
+        let before = serde_json::to_value(&report).unwrap();
+        let partial = render_findings(&report, true);
+        assert!(partial.contains("Current: modrinth:ProjectA@VersionA"));
+        assert!(!partial.contains("Current: 0.4.0"));
+        assert!(before["dependencies"][0]["current"]["version"].is_null());
+        assert_eq!(serde_json::to_value(&report).unwrap(), before);
         for (source, label) in [
             ("operation-override", "this command"),
             ("dependency", "dependency setting"),
@@ -633,6 +655,7 @@ mod tests {
         let mut dependency = row();
         dependency.name = "日本\nfalse heading".into();
         let label = "1.0\nfalse update\u{202e}";
+        dependency.current.as_mut().unwrap().version = Some(label.into());
         dependency.permitted.as_mut().unwrap().version = Some(label.into());
         dependency.diagnostic = Some("provider note\nfalse action\u{1b}[2J".into());
         let report = report(vec![dependency]);

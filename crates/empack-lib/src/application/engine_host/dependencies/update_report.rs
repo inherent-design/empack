@@ -56,6 +56,17 @@ pub(in crate::application::engine_host) struct UpdatePreviewReport {
     diagnostic: Option<Diagnostic>,
 }
 impl UpdatePreviewReport {
+    fn effective_details(&self, output: UpdateOutput) -> bool {
+        output.details
+            || (!output.no_details
+                && (self.diagnostic.is_some()
+                    || !self.blocked.is_empty()
+                    || self
+                        .observations
+                        .as_ref()
+                        .is_some_and(|report| !report.is_complete())))
+    }
+
     pub fn new(
         mut requested: Vec<String>,
         source_kinds: BTreeMap<String, &'static str>,
@@ -174,9 +185,8 @@ impl UpdatePreviewReport {
             ));
         }
         if !output.json
-            && !output.details
+            && !self.effective_details(output)
             && !output.no_details
-            && self.diagnostic.is_none()
             && (self.observations.is_some()
                 || !self.independence_unverified.is_empty()
                 || !self.blocked.is_empty())
@@ -202,6 +212,7 @@ impl UpdatePreviewReport {
                 .message("No dependencies to update.");
             return Ok(());
         }
+        let details = self.effective_details(output);
         session.display().status().message(match self.state {
             ProposalState::Ready => "Update preview",
             ProposalState::Unchanged => "No dependency changes needed.",
@@ -233,18 +244,18 @@ impl UpdatePreviewReport {
                 .status()
                 .message(&text::independence_unverified(
                     &self.independence_unverified,
-                    output.details,
+                    details,
                 ));
         }
         if let Some(observations) = &self.observations {
             cli::show_update_report(
                 session,
                 observations,
-                output.details || (self.diagnostic.is_some() && !output.no_details),
+                details,
                 output.held || (output.explicit_selection && self.requested.len() == 1),
             );
         }
-        let shown = if output.details {
+        let shown = if details {
             self.blocked.len()
         } else {
             self.blocked.len().min(5)
@@ -371,5 +382,44 @@ mod tests {
         assert_eq!(before["source_kinds"]["direct"], "url");
         assert_eq!(before["source_kinds"]["custom"], "local");
         assert_eq!(serde_json::to_value(&report).unwrap(), before);
+        assert_consistent_failure_details();
+    }
+
+    fn assert_consistent_failure_details() {
+        let mut report = UpdatePreviewReport::new(vec!["root".into()], BTreeMap::new(), None);
+        report.failed(&anyhow::anyhow!("Required lookup could not finish"));
+        report.independence_unverified = (0..8).map(|i| format!("independent-{i}")).collect();
+        report.blocked = (0..8)
+            .map(|i| BlockedGroup {
+                dependencies: vec![format!("blocked-{i}")],
+                diagnostic: report.diagnostic.clone().unwrap(),
+            })
+            .collect();
+        let before = serde_json::to_value(&report).unwrap();
+        for (details, no_details, expanded) in [
+            (false, false, true),
+            (true, false, true),
+            (false, true, false),
+        ] {
+            let (session, messages) = MockCommandSession::new().record_status_messages();
+            report
+                .present(
+                    &session,
+                    UpdateOutput {
+                        details,
+                        no_details,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            let text = messages.lock().unwrap().join("\n");
+            assert_eq!(text.contains("independent-7"), expanded, "{text}");
+            assert_eq!(text.contains("blocked-7"), expanded, "{text}");
+            assert!(
+                text.contains("independent-0") && text.contains("blocked-0"),
+                "{text}"
+            );
+            assert_eq!(serde_json::to_value(&report).unwrap(), before);
+        }
     }
 }

@@ -179,11 +179,22 @@ jobs:
       - name: Execute the Prism command boundary on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${{ steps.selected-java.outputs.path }}/bin/javaw.exe" --output bootstrap/target/prism-bootstrap.json
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $releaseInputs = @()
+          if ($env:RELEASE_VERSION) { $releaseInputs = @('--release-inputs', '.git/bootstrap-inputs.json') }
+          python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${{ steps.selected-java.outputs.path }}/bin/javaw.exe" --output bootstrap/target/prism-bootstrap.json @releaseInputs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Execute the Prism command boundary on Unix
         if: runner.os != 'Windows'
         shell: bash
-        run: python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${{ steps.selected-java.outputs.path }}/bin/java" --output bootstrap/target/prism-bootstrap.json
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          release_inputs=()
+          if test -n "$RELEASE_VERSION"; then release_inputs=(--release-inputs .git/bootstrap-inputs.json); fi
+          python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${{ steps.selected-java.outputs.path }}/bin/java" --output bootstrap/target/prism-bootstrap.json "${release_inputs[@]}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

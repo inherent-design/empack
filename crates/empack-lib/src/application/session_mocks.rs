@@ -333,6 +333,19 @@ impl MockCommandSession {
             inner: self.display_provider,
             messages: messages.clone(),
             include_status,
+            progress_messages: None,
+        });
+        (self, messages)
+    }
+    /// Record redirected progress at the provider boundary, forwarding every
+    /// message to the real provider. This is not executable stderr capture.
+    pub fn record_progress_messages(mut self) -> (Self, Arc<Mutex<Vec<String>>>) {
+        let messages = Arc::new(Mutex::new(Vec::new()));
+        self.display_provider = Box::new(recording::RecordingDisplay {
+            inner: self.display_provider,
+            messages: Arc::new(Mutex::new(Vec::new())),
+            include_status: false,
+            progress_messages: Some(messages.clone()),
         });
         (self, messages)
     }

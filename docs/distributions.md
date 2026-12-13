@@ -14,11 +14,15 @@ Build the archive your recipient can open. Run commands in the author project, a
 
 ## Save build choices in profiles
 
-Add named output profiles to the `build` section of your existing `empack.yml`. The YAML below is that section, not a standalone manifest. Each profile selects a consumer, delivery, environment, update owner and format. `build.default` selects which profiles a plain `empack build` builds together.
+Add named output profiles to the `build` section of your existing `empack.yml`. Each profile selects the recipient, delivery, environment, update behavior, and archive format.
 
-One author project and lock can produce several distributions at the same pack version. A distribution is the archive a recipient opens; its embedded native release describes the exact content to install. A profile saves the build settings. A channel selects a signed release for future updates. The pack version is a human label, the release ID identifies exact bytes and the channel sequence orders signed offers.
+`build.default` selects the profiles a plain `empack build` builds together. The example below supplies that section; add it to a complete manifest.
 
-Choose the recipient, delivery and future-update behavior independently:
+One author project and lock can produce several distributions at the same pack version. The distribution is what a recipient opens; its embedded release describes the exact content to install.
+
+A profile saves build settings, while a channel offers signed releases for later updates. The pack version is a human label, the release ID identifies exact bytes, and the channel sequence orders signed offers.
+
+Choose delivery and future-update behavior for each recipient:
 
 | Profile choice         | Recipient behavior                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -55,11 +59,17 @@ empack build prism --delivery references
 empack build --ad-hoc empack --environment server --delivery references
 ```
 
-A consumer argument selects its unique configured profile. If several profiles use that consumer, select a name. `--ad-hoc` explicitly starts from built-in snapshot policies with reference delivery for every consumer. `--delivery`, `--environment`, `--updates` and `--format` override selected values without editing the manifest. Modrinth and CurseForge require ZIP. Explanation shows each effective value and its origin, recipient requirements and known manual inputs; downloads and cache availability remain unverified.
+A consumer argument selects its unique configured profile. If several profiles use that consumer, select one by name.
+
+`--ad-hoc` starts from built-in snapshot settings with reference delivery for every consumer. `--delivery`, `--environment`, `--updates`, and `--format` override selected settings without editing the manifest; Modrinth and CurseForge require ZIP.
+
+Explanation shows the effective settings, their origins, recipient requirements, and known manual inputs. It does not check downloads or cache availability.
 
 Invalid policies and colliding output paths fail before acquisition. Continuation retains the effective profiles and rejects policy overrides or changed author inputs.
 
-Prism consumes ordinary platform archives without an empack integration. A native Prism instance can instead carry launcher settings and explicitly subscribe through empack. Server recipes preserve exact runtime and startup requirements.
+An ordinary platform archive uses the launcher's import workflow. A managed Prism export includes preparation commands and can require explicit publisher enrollment for signed updates.
+
+Server exports retain their exact runtime and startup requirements. Use their generated start scripts after extracting the complete archive.
 
 ### Optional content and missing downloads
 
@@ -90,7 +100,11 @@ Use `release init` for signing-key setup, `release stage` for immutable release 
 
 For an empack-managed server release, run `empack instance launch --server -- java nogui`. Java is selected from your local PATH; the completed release supplies the verified JAR or loader argument-file path. Add `--check-updates` before `--` for an explicitly enrolled subscription. Changing Java or updating empack remains a local operator action.
 
-`build modrinth --updates platform` and `build curseforge --updates platform` produce platform-targeted archives. They do not upload a project or associate a recipient's instance with one. Upload the artifact and install it through the platform's project/version interface to obtain platform updates. Importing the archive directly remains a snapshot. Modrinth platform exports reject unsupported hosting download domains; ordinary snapshot mrpacks may still use other HTTPS hosts.
+`build modrinth --updates platform` and `build curseforge --updates platform` produce platform-targeted archives. They do not upload a project or associate a recipient's instance with one.
+
+Upload the artifact and install it through the platform's project/version interface to obtain platform updates. Importing the archive directly remains a snapshot.
+
+Modrinth platform exports reject unsupported hosting download domains; ordinary snapshot mrpacks may still use other HTTPS hosts.
 
 ## Build a native installation source
 
@@ -131,4 +145,10 @@ policies:
   config/server-defaults.toml: seed
 ```
 
-`empack build --profile native` writes `dist/<name>-<version>-empack-bundled.empack` using the configured archive format. Reference delivery uses an `empack-references` suffix. Native recipes share verified acquisition, missing-download continuation and combined publication with the other consumers. They preserve optional choices for installation. Extract the archive, then select its `release.json` with `instance install` and the payload SHA-256 printed by the build. The digest names the JSON payload, not the surrounding archive. Side selection applies the matching override layer. Local snapshot selection does not enroll a publisher.
+`empack build --profile native` writes `dist/<name>-<version>-empack-bundled.empack` using the configured archive format. Reference delivery uses an `empack-references` suffix.
+
+Native recipes share verified acquisition, missing-download continuation and combined publication with the other consumers. They preserve optional choices for installation.
+
+Extract the archive, then select its `release.json` with `instance install` and the payload SHA-256 printed by the build. The digest names the JSON payload, not the surrounding archive.
+
+Side selection applies the matching override layer. Local snapshot selection does not enroll a publisher.

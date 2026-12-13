@@ -26,7 +26,11 @@ empack init imported-pack --from ./pack.mrpack
 
 Replace `./pack.mrpack` with your actual archive path. The command shows the destination and changes before approval. Keep your original archive until you have checked the imported files and built the required outputs. Missing restricted downloads are handled through [pending inputs](usage.md#shared-pending-inputs).
 
-`init --force` and `init --from ARCHIVE --force` prepare a replacement before changing an existing project. Add `--dry-run` to inspect the affected files first. An invalid candidate or a declined plan leaves the existing project unchanged. An approved replacement can remove captured content under `pack/` and `overrides/`; it preserves existing custom templates, prior `dist/` artifacts and unrelated root files or directories. Worlds placed inside a replaced source root are author content in that scope; this command is not an installed-instance update.
+`init --force` and `init --from ARCHIVE --force` prepare a replacement before changing an existing project. Add `--dry-run` to inspect the affected files first; an invalid candidate or a declined plan leaves the existing project unchanged.
+
+An approved replacement can remove files under `pack/` and `overrides/`. It preserves custom templates, prior `dist/` artifacts, and unrelated root files or directories.
+
+A world inside a replaced source directory is part of that authoring input. Use [installed-instance updates](instances.md) for a game instance whose player data must remain separate.
 
 ## Choose the operation for your change
 
@@ -58,17 +62,31 @@ Choose the command from what you edited, not the file extension:
 | A declared local dependency's source, separate from its destination              | `update KEY` previews refreshing its content; add `--apply` to install it                                                             |
 | A tracked destination edited directly, including imported local configuration    | `adopt KEY` verifies and records the deliberate existing change without installing replacement bytes                                  |
 
-Imported overrides are recorded as local dependencies with accepted content in the lock. If their source is also their destination, `sync` and `update` protect the previously recorded bytes; they do not automatically accept an edit. `adopt KEY...` accepts selected eligible changes together after approval. For a separate local source, the existing destination must also match that source. Adoption cannot turn modified provider bytes into the publisher's authenticated file. Use exact dependency keys from `empack.yml`; the approval preview compares prior and proposed content and requirements. This does not require changing the pack version. See [project identity and initialization](manifest.md#project-identity-and-initialization) when creating or renaming a project.
+Imported overrides are recorded as local dependencies with accepted content in the lock. When a source is also its destination, `sync` and `update` protect the recorded bytes rather than accepting edits automatically.
+
+Use `adopt KEY...` to preview and accept eligible changes together. For a separate local source, the existing destination must also match that source; adoption cannot authenticate a modified provider file as the publisher's original.
+
+Select exact keys from `empack.yml`, then review the prior and proposed content and requirements before approval. Adoption does not require changing the pack version.
+
+See [project identity and initialization](manifest.md#project-identity-and-initialization) when creating or renaming a project.
 
 ## Sources, files, and credentials
 
 Modrinth public resolution needs no API key. CurseForge requests use the bundled client key. A nonempty `EMPACK_KEY_CURSEFORGE` overrides it; keep private overrides out of the manifest and version control. Resolution and referenced downloads require network access.
 
-Edit `empack.yml` directly or use authoring commands. Common provider mods can use `label: modrinth:SELECTOR`; use a mapping for side, content kind or exact policy. Non-default role and placement decisions belong to optional `empack.bindings.yml`. Commit `empack.yml`, `empack.lock` and bindings when present to share reproducible author sources. Build requires satisfied intent and does not implicitly update dependencies. Removal of a manifest root does not grant permission to delete user files or required shared dependencies.
+Edit `empack.yml` directly or use authoring commands. Common provider mods can use `label: modrinth:SELECTOR`; use a mapping for side, content kind, or selection policy.
+
+Put non-default file roles and destinations in optional `empack.bindings.yml`. Commit the manifest, lock, and bindings together so collaborators use the same declarations and exact selections.
+
+A build requires the lock to satisfy the manifest; it does not update dependencies. Removing a manifest entry does not authorize deleting user files or required shared dependencies.
 
 ## Related dependencies and partial changes
 
-Empack asks for a decision when a source or file role is ambiguous. Default add/update batches publish nothing when any item fails. `--continue-independent` permits partial application only when complete dependency information and file relationships establish separate groups. Missing dependency information keeps the requests together; it does not block a whole operation when every request succeeds. Failed groups retain their previous state, and any partial application is reported.
+Empack asks for a decision when a source or file role is ambiguous. An add or update batch applies no changes if any item fails under the default policy.
+
+`--continue-independent` allows successful groups to be applied only when complete dependency information and file relationships establish their independence. Missing information keeps the requests together; it does not block a batch in which every request succeeds.
+
+Failed groups keep their previous state. The result identifies any groups that were applied.
 
 ## Share the result
 

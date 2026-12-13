@@ -88,8 +88,13 @@ final class PrismWrapper {
                     int equals = line.indexOf('=');
                     if (equals < 0) throw unsupported();
                     String key = horizontal(line.substring(0, equals));
-                    if (!key.matches("[A-Za-z0-9_]+")) throw unsupported();
-                    String leaf = key;
+                    // QSettings writes nested UI names with backslashes. Keep
+                    // those unrelated values verbatim, while refusing aliases
+                    // of the authority fields below at any nesting depth.
+                    for (String part : key.split("\\\\", -1)) {
+                        if (!part.matches("[A-Za-z0-9_]+")) throw unsupported();
+                    }
+                    String leaf = key.substring(key.lastIndexOf('\\') + 1);
                     String value = horizontal(line.substring(equals + 1));
                     balanced(value);
                     if (leaf.equalsIgnoreCase("WrapperCommand")) {

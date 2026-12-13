@@ -106,7 +106,27 @@ pub(super) enum CatalogScanMode {
     Observe,
     Choose,
 }
+/// Which existing catalog facts this scan must retain, without changing admission.
+#[derive(Clone, Copy)]
+pub(super) struct CatalogScanOptions<'a> {
+    pub mode: CatalogScanMode,
+    pub tracked: &'a [ResolvedPin],
+}
+impl CatalogScanOptions<'_> {
+    pub(super) fn new(mode: CatalogScanMode) -> Self {
+        Self { mode, tracked: &[] }
+    }
+}
 impl CatalogAssessment {
+    /// Metadata for an explicitly tracked identity, independently of candidate ranking.
+    /// Missing evidence remains absent and never admits an otherwise ineligible file.
+    pub(super) fn observation(&self, pin: &ResolvedPin) -> Option<&SelectionObservation> {
+        self._pages
+            .iter()
+            .flat_map(|page| &page.observations)
+            .find(|value| &value.pin == pin)
+    }
+
     pub(super) fn project(&self) -> Option<&CanonicalProject> {
         self._pages
             .iter()
@@ -139,6 +159,8 @@ struct Candidate {
     rank: SelectionRank,
 }
 struct Page {
+    /// At most the current and explicitly selected identities, not the whole catalog.
+    observations: Vec<SelectionObservation>,
     choices: Vec<(SelectionRank, SelectionObservation)>,
     candidates: Vec<Candidate>,
     policy_observation: Option<SelectionObservation>,
@@ -193,7 +215,7 @@ impl ProviderCatalog {
                 request,
                 limits,
                 budget,
-                CatalogScanMode::Resolve,
+                CatalogScanOptions::new(CatalogScanMode::Resolve),
                 None,
             )
             .await?;
@@ -219,7 +241,7 @@ impl ProviderCatalog {
             limits,
             transport::RequestBudget::new(limits.catalog)?,
             None,
-            CatalogScanMode::Observe,
+            CatalogScanOptions::new(CatalogScanMode::Observe),
         )
         .await
         .map(|value| value.0)
@@ -231,10 +253,11 @@ impl ProviderCatalog {
         limits: SelectionLimits,
         budget: transport::RequestBudget,
         progress: Option<&(dyn Fn(usize) + Sync)>,
-        mode: CatalogScanMode,
+        options: CatalogScanOptions<'_>,
     ) -> Result<(CatalogAssessment, transport::RequestBudget)> {
+        ensure!(options.tracked.len() <= 2, CatalogError::Limit);
         let scan = self
-            .scan_catalog(scope, request, limits, budget, mode, progress)
+            .scan_catalog(scope, request, limits, budget, options, progress)
             .await?;
         let permitted = scan
             .best
@@ -268,9 +291,10 @@ impl ProviderCatalog {
         request: CompatibleRequest,
         limits: SelectionLimits,
         budget: transport::RequestBudget,
-        mode: CatalogScanMode,
+        options: CatalogScanOptions<'_>,
         progress: Option<&(dyn Fn(usize) + Sync)>,
     ) -> Result<CatalogScan> {
+        let mode = options.mode;
         ensure!(
             limits.candidates > 0 && limits.pages > 0,
             CatalogError::Limit
@@ -353,6 +377,7 @@ impl ProviderCatalog {
                 )?;
                 let project = project.clone();
                 let request = request.clone();
+                let tracked = options.tracked.to_vec();
                 let remaining = limits.candidates.saturating_sub(count);
                 let worker = scope.spawn_blocking(
                     ResourceRequest {
@@ -363,7 +388,16 @@ impl ProviderCatalog {
                     move |cancel| {
                         let ((bytes, budget), _permit) = raw.into_parts();
                         let page = parse_page(
-                            mode, &project, &request, &bytes, index, remaining, &cancel,
+                            CatalogScanOptions {
+                                mode,
+                                tracked: &tracked,
+                            },
+                            &project,
+                            &request,
+                            &bytes,
+                            index,
+                            remaining,
+                            &cancel,
                         )?;
                         Ok::<_, anyhow::Error>((page, budget))
                     },
@@ -518,7 +552,7 @@ struct CurseForgePage {
     pagination: Pagination,
 }
 fn parse_page(
-    mode: CatalogScanMode,
+    options: CatalogScanOptions<'_>,
     project: &CanonicalProject,
     request: &CompatibleRequest,
     bytes: &[u8],
@@ -526,6 +560,7 @@ fn parse_page(
     maximum: usize,
     cancel: &Cancellation,
 ) -> Result<Page> {
+    let mode = options.mode;
     let (values, next, total) = match project.id {
         ProviderProjectId::Modrinth(_) => (json::<Vec<Value>>(bytes)?, None, None),
         ProviderProjectId::CurseForge(_) => {
@@ -557,6 +592,7 @@ fn parse_page(
     ensure!(values.len() <= maximum, CatalogError::Limit);
     let count = values.len();
     let mut choices = Vec::new();
+    let mut observations = Vec::new();
     let mut candidates = Vec::new();
     let mut policy_observation = None;
     let mut compatible: Option<(ObservationRank, SelectionObservation)> = None;
@@ -661,9 +697,6 @@ fn parse_page(
                 );
             }
         }
-        if !available {
-            continue;
-        }
         let observation = SelectionObservation {
             pin: pin.clone(),
             published_at: published.clone(),
@@ -672,8 +705,15 @@ fn parse_page(
                 .get("version_number")
                 .or_else(|| value.get("displayName"))
                 .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
                 .map(str::to_owned),
         };
+        if options.tracked.contains(&pin) {
+            observations.push(observation.clone());
+        }
+        if !available {
+            continue;
+        }
         // Catalog identity/runtime metadata is evidence even for other game
         // versions. File-placement admission belongs to eligible candidates and
         // exact selection, not an unrelated historical payload.
@@ -752,6 +792,7 @@ fn parse_page(
         }
     }
     Ok(Page {
+        observations,
         choices,
         candidates,
         policy_observation,

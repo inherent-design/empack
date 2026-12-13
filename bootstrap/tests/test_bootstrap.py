@@ -843,7 +843,10 @@ class PrismWrapperTests(unittest.TestCase):
                              "PreLaunchCommand=unchanged", "name=Workshop 日本",
                              'CustomValue=escaped\\"quote',
                              "MaxMemAlloc=8192", "WrapperCommand=" + json.dumps(
-                                 self.macro if wrapper is None else wrapper, ensure_ascii=False), ""])
+                                 self.macro if wrapper is None else wrapper, ensure_ascii=False),
+                             "", "[UI]", r"mods_Page\Columns=AwABBA==",
+                             r"resourcepacks_Page\Columns=AQI=", r"shaderpacks_Page\Columns=AgE=",
+                             r"texturepacks_Page\Columns=BAI=", ""])
 
     def test_selected_path_is_literal_and_keeps_spaces_unicode_and_dollars(self):
         for path in [self.selected_java, r'\\server\Java share\bin\java.exe',

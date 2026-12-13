@@ -31,7 +31,7 @@ REQUIREMENTS = ROOT / "tests/verification/requirements.json"
 def selection(paths, *, trusted, full=False):
     """Deleted paths count too; unknown non-document changes take the native path."""
     paths = sorted(set(paths))
-    code = [p for p in paths if not (p.endswith(".md") or p == "docs/review-markers.json"
+    code = [p for p in paths if not (p.endswith(".md")
                                    or (p.startswith("docs/schemas/") and p.endswith(".json")))]
     native = full or bool(code)
     shared = full or any(p in {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}
@@ -231,6 +231,47 @@ def write_gate_reports(output, record, summary=None):
         summary.write_text(render_gate(record, details=False), encoding="utf-8")
 
 
+def release_source(repository, revision, query):
+    """Require the latest exact-source Main push run and its terminal gate.
+
+    query is the read-only GitHub API boundary. Do not search for an older green
+    attempt when a newer run is pending or failed, and do not poll or rerun CI.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("Expected a repository and immutable release source revision")
+    envelope = query(f"repos/{repository}/actions/workflows/pr-ci.yml/runs?branch=main&event=push&head_sha={revision}&per_page=100")
+    runs = envelope["workflow_runs"]
+    if envelope["total_count"] != len(runs) or not runs:
+        raise ValueError("Release source needs a complete, bounded Main verification run list")
+    for run in runs:
+        if (run["head_sha"] != revision or run["head_branch"] != "main" or run["event"] != "push"
+                or run["path"] != ".github/workflows/pr-ci.yml"
+                or run["head_repository"]["full_name"] != repository
+                or any(type(run[key]) is not int or run[key] <= 0 for key in ("id", "run_number", "run_attempt"))):
+            raise ValueError("Main verification identity differs from the release source")
+    latest = max(runs, key=lambda run: (run["run_number"], run["run_attempt"]))
+    if latest["status"] != "completed" or latest["conclusion"] != "success":
+        raise ValueError(f"Main verification run {latest['id']} is {latest['status']}/{latest['conclusion']}; complete it successfully before releasing this source")
+    jobs = query(f"repos/{repository}/actions/runs/{latest['id']}/attempts/{latest['run_attempt']}/jobs?per_page=100")
+    if jobs["total_count"] != len(jobs["jobs"]):
+        raise ValueError("Main verification job list is incomplete")
+    gate = [job for job in jobs["jobs"] if job["name"] == "verification-gate"]
+    if (len(gate) != 1 or gate[0]["head_sha"] != revision or gate[0]["run_id"] != latest["id"]
+            or gate[0]["status"] != "completed" or gate[0]["conclusion"] != "success"):
+        raise ValueError("The exact Main verification-gate did not complete successfully")
+    return dict(schema=1, kind="release-source-verification", qualification=False, status="PASS",
+                repository=repository, source_revision=revision, run_id=latest["id"],
+                run_attempt=latest["run_attempt"], gate_job_id=gate[0]["id"],
+                created_at=datetime.now(timezone.utc).isoformat())
+
+
+def github_read(path):
+    data = subprocess.check_output(["gh", "api", "--method", "GET", path], timeout=60)
+    if not 0 < len(data) <= 2 * 1024 * 1024:
+        raise ValueError("GitHub verification response exceeds the bounded source check")
+    return json.loads(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -241,6 +282,9 @@ def main():
     gate.add_argument("--output", type=Path, required=True)
     gate.add_argument("--summary", type=Path,
                       help="Write a compact CI summary; full JSON/Markdown remain at --output")
+    source = commands.add_parser("release-source", help="Require a successful Main push verification for this exact source")
+    source.add_argument("--repository", required=True)
+    source.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "plan":
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
@@ -252,6 +296,10 @@ def main():
                                 "survey": plan["survey"], "live_suites": plan["live_suites"]}.items():
                 print(name + "=" + json.dumps(value), file=output)
         print(json.dumps(plan, indent=2))
+    elif args.command == "release-source":
+        result = release_source(args.repository, git("rev-parse", "HEAD"), github_read)
+        write_json(args.output, result)
+        print(f"Main verification run {result['run_id']}, attempt {result['run_attempt']}: PASS")
     else:
         identity = {"schema": 1, "qualification": False,
                     "source_revision": git("rev-parse", "HEAD"),

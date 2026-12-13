@@ -23,7 +23,30 @@ env:
   RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
 
 jobs:
+  source:
+    name: Verify release source
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require successful Main verification for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-verification.py release-source --repository "$GITHUB_REPOSITORY" --output .git/release-source.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-source-verification
+          path: .git/release-source.json
+          include-hidden-files: true
+          if-no-files-found: error
+
   bootstrap:
+    needs: source
     uses: ./.github/workflows/bootstrap.yml
     with:
       version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
@@ -576,10 +599,11 @@ jobs:
 
   release:
     name: Create GitHub Release
-    needs: [archive-gate, candidate-gate]
+    needs: [source, archive-gate, candidate-gate]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
+      actions: read
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
 
@@ -642,6 +666,11 @@ jobs:
           args: --latest --strip header
         env:
           GITHUB_REPO: ${{ github.repository }}
+
+      - name: Recheck exact source verification before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-verification.py release-source --repository "$GITHUB_REPOSITORY" --output .git/release-source.json
 
       - uses: softprops/action-gh-release@v3
         with:

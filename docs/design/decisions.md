@@ -4,7 +4,7 @@ Empack owns authoring and native installed-instance management. Consumers receiv
 
 | Decision           | Contract                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
-| Release version    | Tag-derived; the repository README identifies the documentation target                           |
+| Release version    | Reviewed workspace target, stamped for exact native/bootstrap builds; tags select publication    |
 | Authoring          | Compact `empack.yml`, optional portable `empack.bindings.yml`, and generated exact `empack.lock` |
 | Identity           | Provider project, exact file, logical role, destination and ownership are distinct               |
 | Foreign backend    | No packwiz interpretation, observation, metadata maintenance or import/export                    |
@@ -23,8 +23,8 @@ Empack owns authoring and native installed-instance management. Consumers receiv
 | Runtime            | One host Tokio runtime and engine-owned task retirement                                          |
 | Program delivery   | Java 8-compatible bootstrap selects exact native empack; native empack owns installation         |
 | Schema support     | Author schema 6; older schemas fail explicitly; no conversion command                            |
-| Selection          | Compatible provider selection or an exact pin; no universal version-range language               |
-| Release preference | Schema default `prefer-stable`, project policy, then dependency override                         |
+| Selection          | Runtime-compatible provider selection under effective channel policy, or an exact pin            |
+| Release preference | New projects explicitly choose stable-and-beta; omitted legacy policy remains prefer-stable      |
 | Author edits       | Targeted changes preserve unrelated comments, ordering and formatting                            |
 
 ## Scope boundaries

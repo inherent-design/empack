@@ -6,12 +6,12 @@ Capabilities are defined by observable outcomes across commands and consumers. N
 | ------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Initialize and replace   | Prepare before mutation; preview, decline and failure preserve original content                      |
 | Import mrpack/CurseForge | Local/remote input, exact bytes, identities, side layers and optionality                             |
-| Provider selection       | Search/slug/URL/ID convergence, owned exact pins and stable preference                               |
+| Provider selection       | Search/slug/URL/ID convergence, owned exact pins and configured release preference                   |
 | Local/direct content     | Verified URL files, JARs, typed ZIPs and unidentified content decisions                              |
 | Content kinds            | Mods, resources, shaders, datapacks and interpreted worlds                                           |
 | Named files              | Multiple provider roles, explicit placements, source/destination separation                          |
 | Author sync              | Retain compatible exact selections and required content; materialize explicitly                      |
-| Assessment/migration     | Read-only update evidence; approved runtime candidates retain valid pins and original input bindings |
+| Assessment/migration     | Read-only update findings; approved runtime candidates retain valid pins and original input bindings |
 | Author update/adopt      | Deliberate refresh or verified observed acceptance; no foreign metadata authority                    |
 | Remove                   | Exact native ownership, alias ambiguity rejection and no directory deletion                          |
 | Requirements             | Common/client/server layers, optional groups and conditional fallback                                |

@@ -23,7 +23,9 @@ Add, update, synchronization and adoption bind the union of prior and proposed n
 
 Provider adoption identifies installed bytes against the declared canonical project and verifies every proposed placement before publishing intent and resolution. Establishing the first lock requires explicit file placements or an exact provider selection; an automatic placement without either is insufficient evidence. A provider world keeps its exact archive selection and verifies its selected members.
 
-Removal selects an exact logical key, an unambiguous title or a provider-qualified identity such as `modrinth:AANobbMI`. An exact key takes precedence over title matching. The selected native lock records determine placements and dependency checks. Untracked files require adoption before managed removal; acknowledging incomplete dependency evidence does not turn a filename into deletion authority.
+Removal selects an exact logical key or a provider-qualified canonical identity such as `modrinth:AANobbMI`. Display titles and filenames never select a removal target; a provider identity must match one tracked logical key.
+
+The selected lock records determine file destinations and dependency checks. Untracked files require adoption before managed removal; acknowledging incomplete dependency evidence does not confer ownership.
 
 ## File planning
 
@@ -33,7 +35,13 @@ Changed user bytes block ordinary replacement/deletion. A replacement decision m
 
 ## Batches
 
-Author add/update defaults to `AllRequested`. Explicit `ContinueIndependent` joins requests connected by shared identities, required dependencies, overlapping writes or source-read relationships. A failed group retains its previous intent/content; verified groups publish one coherent combined candidate with a nonzero partial outcome. Unresolved identity cannot establish an independent footprint. Partial or unknown required-relationship coverage in either proposed or retained selections prevents partitioning: the requests remain one ordinary candidate, which must succeed together. The batch report retains the affected dependency keys instead of treating missing edges as proof of independence.
+Author add/update defaults to `AllRequested`. Explicit `ContinueIndependent` joins requests connected by shared identities, required dependencies, overlapping writes, or source-read relationships.
+
+A failed group retains its previous intent and content. Verified groups publish one coherent combined candidate with a nonzero partial outcome.
+
+Unresolved identity cannot establish independence. Partial or unknown required-relationship coverage in proposed or retained selections keeps the requests in one candidate that must succeed together.
+
+The batch report names the affected keys. Missing edges are not proof of independence.
 
 Release installation and activation are always all-requested for selected required content. Optionality is decided before planning; failed optional acquisition is not permission to silently change the selected choice.
 

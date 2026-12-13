@@ -103,7 +103,7 @@ pub struct AppConfig {
     #[serde(default = "default_fns::tty_caps_detect_intent")]
     pub color: TerminalCapsDetectIntent,
 
-    /// Show detailed findings and file plans; unchanged version holds remain hidden
+    /// Show detailed findings and file plans
     #[arg(long, global = true, conflicts_with = "no_details")]
     #[serde(default)]
     pub details: bool,

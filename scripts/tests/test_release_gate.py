@@ -294,7 +294,9 @@ class ReleaseArchiveGate(unittest.TestCase):
             self.assertEqual(len(targets), 5)
         self.assertIn("os: ubuntu-24.04-arm", tests)
         self.assertIn("needs: [build, test-archives]", gate)
-        self.assertIn("needs: [archive-gate, candidate-gate]", publication)
+        self.assertIn("needs: [source, archive-gate, candidate-gate]", publication)
+        self.assertLess(publication.index("scripts/ci-verification.py release-source"),
+                        publication.index("softprops/action-gh-release"))
         self.assertIn("needs: [archive-gate, consumer, auxiliary, candidate-execution]", gate)
         candidate = gate.split("  candidate-gate:\n", 1)[1]
         self.assertLess(candidate.index("uses: ./.github/actions/rust-toolchain"),

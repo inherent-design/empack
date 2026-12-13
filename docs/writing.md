@@ -1,49 +1,65 @@
 # Writing and information ownership
 
-Help the reader finish a task before teaching the machinery behind it. These rules apply to maintained documentation, package descriptions, API guidance, CLI help, and human diagnostics. Human and AI contributors use the same command and contract owners.
+Help the reader finish a task before explaining the machinery behind it. These rules apply to documentation, project descriptions, public API guidance, command help, and diagnostics.
 
-## Put facts where readers need them
+## Stay with the reader
 
-| Surface                              | Owns                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------- |
-| README                               | What Empack does, installation, and a complete first-pack result                 |
-| Task guides                          | Prerequisites, steps, expected files or results, and recovery for that task      |
-| Manifest and command reference       | Exact input syntax, options, defaults, and effects                               |
-| Design and specification directories | Authority, identity, persistence, concurrency, accounting, and failure contracts |
-| Development and verification guides  | Building Empack, testing changes, and qualifying exact products                  |
-| AGENTS and CONTRIBUTING              | Durable working rules and where to find their owners                             |
-| Moment and retained run evidence     | Personal goals, checkpoints, observations, and historical results                |
+Write for a pack author, recipient, contributor, or integration developer who wants a result. Keep that context through the passage; introduce internal mechanisms in a separate paragraph or section when the reader needs them.
 
-Give each fact one owner. Link to the explanation instead of copying it into every guide. Keep a short warning beside a destructive or surprising action even when its full contract is elsewhere. A proposal, an implemented interface, a passed check, and a public release are different claims.
+Use one to four sentences per ordinary paragraph, usually about two. Paragraphs establish context and explain connections; lists carry steps, choices, or related descriptions.
 
-Write the ordinary contributor and operator path for people first; automated contributors use the same commands and contracts. Put schemas, complete matrices, and failure-policy detail behind a descriptive link or expandable section when they interrupt that path. Reviews need observed results and material limits, not a separate agent transcript or duplicate checklist.
+Keep list grammar natural and broadly consistent. Use tables for meaningful requirements, quantities, differences, or a qualitative spectrum, rather than dressing up a navigation list.
 
-## Teach through complete examples
+Use familiar words, precise verbs, sentence case, and Oxford commas. Cut hype, repeated caveats, dramatic fragments, and technical qualifiers that do not help a decision; keep conditions and uncertainty that do.
 
-State the starting directory, required tools and inputs, command, resulting files, and how to confirm the result. Use real options and exported APIs. Label placeholders and fragments; do not make an empty descriptor or a signature-only snippet stand in for a working tutorial. Separate packaged-product use from building Empack itself.
+## Give each fact a maintained owner
 
-Order a guide by the ordinary path, then choices, troubleshooting, and reference detail. Define terms when the task first needs them. An author should meet the manifest and lock through editing and exporting a pack, before internal plans or publication receipts.
+The README explains the product and a complete first task. Task guides explain prerequisites, actions, expected files or results, and recovery; command and manifest references own exact syntax, defaults, and effects.
 
-Keep versions where they define compatibility, a reproducible input, a migration boundary, or historical evidence. Routine instructions describe current behavior without a rollout diary. Preserve useful old instructions when supported users still need them. Do not rewrite historical failures as current acceptance.
+Design/API references and executable specifications own their technical contracts. Development and verification guides explain how to change the implementation and check the resulting products, with links to the actual registry and source owners.
+
+Keep AGENTS and CONTRIBUTING focused on durable working rules and entry routes. Human and AI contributors use the same commands and references; neither needs a competing manual.
+
+Store intents, proposed work, one-off findings, cleanup markers, and personal checkpoints in Moment. Keep maintained product guides, implemented contracts, executable specifications, and proof sources in the repository, without placeholder pages for moved plans.
+
+Link to deeper explanations instead of repeating them across guides. Preserve a short warning beside a destructive or surprising action, and keep attributable history distinct from current guidance.
+
+## Teach through a complete task
+
+Give the starting directory, required tools and inputs, actual command, expected result, and a way to check it. Label fragments and placeholders; a signature or empty descriptor is not a working example.
+
+Finish the ordinary path before introducing alternatives or implementation detail. A pack author should meet the manifest and lock through editing and exporting a pack; installing a packaged CLI should not require reading the contributor toolchain.
+
+Keep current instructions evergreen. Versions belong where they define compatibility, an API or schema boundary, reproducible inputs, a migration, explicit release writing, or historical evidence; do not remove information that supported users still need.
+
+Separate exact build pins and verified content identities from runtime admission. Prefer supported compatible update families, with coherent fallback or disablement for optional integrations; retain mandatory APIs, security boundaries, and meaningful failures after effects begin.
 
 ## Name actions and outcomes precisely
 
-Use the action's actual effect: inspect, preview, export, install, apply an update, or verify files. `sync` reconciles authored requests; `update` previews dependency changes; `instance update` previews a distributed pack update. Neither updates the Empack executable.
+Name the actual effect: inspect, preview, export, install, apply an update, or verify files. `sync` reconciles authored requests; `update` previews dependency changes; `instance update` previews a distributed pack update. Neither updates the Empack executable.
 
-Default output answers the command's question. Details explain the decision; JSON retains the full structured facts. Show a technical identity when it helps locate an affected file, dependency, or operation. Keep routine success short rather than printing every successful predicate.
+Default output answers the command's question, while details explain its decisions. Show a useful name alongside the exact identity when validated metadata is available. Keep the identity when that optional label is missing or blank.
 
-| Observed outcome                        | Wording must preserve                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Files published, staging cleanup failed | The completed change and the separate cleanup problem; inspect remaining storage rather than repeat the write |
-| Update preview finished                 | What could change; no claim that it was installed                                                             |
-| A check is incomplete                   | What could not be checked and the supported next action; no “up to date” inference                            |
-| The write outcome is unknown            | Inspect the affected source before retrying                                                                   |
-| Cancellation requested                  | Known completed effects and actual remaining process/recovery obligations; no invented rollback               |
+Trace displayed facts from their source through selection and the report before changing the caption. Current, selected, latest compatible, and latest overall are different observations; a different selection is not necessarily newer.
 
-Human wording is a projection of typed facts. Preserve diagnostic codes, JSON fields, command names, aliases, serialized values, and exit semantics. Never determine behavior by matching a caption. Keep logs and progress off JSON stdout, and keep plain redirected output readable without color.
+Keep failed, incomplete, unattempted, unavailable, and routine unchanged results distinct. Detail visibility and routine-hold visibility are separate controls, so diagnostic expansion must not bury actionable findings under unchanged rows.
 
-## Review the reading path
+| Outcome                         | Meaning to retain                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Files published; cleanup failed | The completed change and the separate cleanup problem; inspect remaining storage before repeating a write       |
+| Update preview finished         | What could change, without claiming installation                                                                |
+| A check is incomplete           | What could not be checked and an available next step, without claiming the target is up to date                 |
+| The write outcome is unknown    | Inspect the affected state before retrying                                                                      |
+| Cancellation requested          | Known completed effects and remaining process or recovery obligations, without inventing rollback or retirement |
 
-Use complete sentences, familiar words, sentence case, and precise verbs. Cut marketing, repeated caveats, unexplained compounds, and implementation-first qualifiers that do not help the decision. A shorter sentence is not an improvement if it drops a condition, effect, or uncertainty.
+Human and machine reports are projections of the same facts. Preserve diagnostic codes, serialized values, report fields, command names, aliases, and exit semantics; never determine behavior by matching a caption.
 
-Read the discovery-to-result path as a pack author, recipient, contributor, and automation author. Check actual examples, local links and anchors, metadata, and affected short/long help. Review narrow terminal output when copy changes wrapping. A link checker proves destinations, not semantics or usability. Run the relevant checks in [Testing](testing.md#documentation-checks); update the source owner of generated text rather than its output.
+Keep progress and logs off JSON stdout. Plain or redirected output must stay readable without color, and progress must describe actual observations rather than inventing totals or retaining a misleading first-item label.
+
+## Rewrite, assess, and revise
+
+Complete each selected document's rewrite, source and reader-path assessment, and revision before moving to the next. A source-backed no-change decision is useful when the existing material already serves its task.
+
+Review the combined discovery-to-result path for pack authors, recipients, contributors, and automation. Check real examples, local paths and anchors, generated owners, metadata, affected help, and narrow or redirected output; a valid link does not establish correct behavior.
+
+Run the relevant [documentation and behavior checks](testing.md#documentation-checks), then inspect the combined diff. Record actual outcomes and limitations in the task's evidence rather than adding another permanent review document.

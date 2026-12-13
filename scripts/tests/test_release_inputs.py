@@ -89,6 +89,60 @@ checksum = "unchanged"
         original = tomllib.loads(lock.read_text())["package"][-1]
         self.assertEqual(tomllib.loads(first["Cargo.lock"])["package"][-1], original)
         self.assertTrue(first["Cargo.lock"].startswith("# Fixture, no external dependencies\n"))
+        # Consumer evidence distinguishes real development changes from the
+        # narrow, verified release stamp, including Windows checkout conversion.
+        from verification.release_inputs import source_provenance
+        self.assertEqual(source_provenance(self.root)["classification"], "development-changes")
+        self.git("add", "."); self.git("commit", "-qm", "external lock")
+        self.assertEqual(source_provenance(self.root)["classification"], "clean")
+        record = release.prepare(self.root, "0.8.4-beta")
+        admitted = source_provenance(self.root, record)
+        self.assertEqual(admitted["classification"], "release-version-stamp")
+        self.assertEqual(admitted["changed_paths"], ["Cargo.lock", "Cargo.toml"])
+        import copy
+        import hashlib
+        crlf = copy.deepcopy(record)
+        for name in crlf["before"]:
+            original = subprocess.check_output(["git", "show", f"HEAD:{name}"], cwd=self.root)
+            crlf["before"][name] = hashlib.sha256(original.replace(b"\n", b"\r\n")).hexdigest()
+        self.assertEqual(source_provenance(self.root, crlf), admitted)
+        if sys.platform != "win32":
+            # Matching bytes do not make a changed source kind or executable
+            # mode part of the version-only transformation.
+            manifest = self.root / "Cargo.toml"
+            content = manifest.read_bytes()
+            mode = manifest.stat().st_mode & 0o777
+            manifest.chmod(mode | 0o100)
+            try:
+                with self.assertRaisesRegex(ValueError, "reviewed release checkout"):
+                    source_provenance(self.root, record)
+            finally:
+                manifest.chmod(mode)
+            with tempfile.TemporaryDirectory() as outside:
+                target = Path(outside) / "Cargo.toml"
+                target.write_bytes(content)
+                manifest.unlink()
+                manifest.symlink_to(target)
+                try:
+                    with self.assertRaisesRegex(ValueError, "reviewed release checkout"):
+                        source_provenance(self.root, record)
+                finally:
+                    manifest.unlink()
+                    manifest.write_bytes(content)
+                    manifest.chmod(mode)
+            self.assertEqual(source_provenance(self.root, record), admitted)
+        changed = copy.deepcopy(record)
+        changed["before"]["Cargo.lock"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "beyond reviewed"):
+            source_provenance(self.root, changed)
+        (self.root / "unreviewed.txt").write_text("outside stamp\n")
+        with self.assertRaisesRegex(ValueError, "reviewed release checkout"):
+            source_provenance(self.root, record)
+        (self.root / "unreviewed.txt").unlink()
+        path = self.root / "Cargo.lock"
+        path.write_text(path.read_text().replace('version = "7.8.9"', 'version = "7.8.10"'))
+        with self.assertRaisesRegex(ValueError, "beyond reviewed"):
+            source_provenance(self.root, record)
 
     def test_wrong_target_and_invalid_versions_fail_before_any_write(self):
         before = {name: (self.root / name).read_bytes() for name in ("Cargo.toml", "Cargo.lock")}

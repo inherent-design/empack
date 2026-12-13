@@ -1,6 +1,8 @@
 # Check a pack and change versions
 
-Use `check` to inspect the selections you already have. Use `update` to preview a different set of dependency versions. Neither updates the Empack executable or an installed copy of your pack. Run these commands inside the author project, or add `--workdir my-pack` before the command.
+Use `check` to inspect the selections you already have, and `update` to preview dependency changes. Run these commands inside the author project, or add `--workdir my-pack` before the command.
+
+Applying an update changes the author project. It does not upgrade the Empack executable or an already installed copy of the pack.
 
 ## Preview dependency updates
 
@@ -17,9 +19,13 @@ empack update sodium --apply
 
 The second command prepares the change again and asks for approval. A preview is not a saved plan to execute later.
 
-Select dependency names or `--all`. Use `--details` for catalog observations, `--quiet` to hide progress, or `--json` for a structured preview. The preview separates discovery from the prepared proposal and includes planned file content and attributes. A blocked or incomplete preview remains unsuccessful and can still return useful findings. JSON is a preview mode and cannot be combined with `--apply` or `--details`.
+Select dependency keys or `--all`. The report separates version checks from the proposed file changes, so a successful version lookup can still lead to a blocked update.
 
-Update previews are the default; `--apply` is required to change the project, and `--yes` alone does not apply anything. A later `--apply` invocation prepares a fresh proposal; it does not execute a saved copy of the earlier preview. `--all` selects explicit author dependencies; retained libraries are checked as context rather than independently upgraded.
+Use `--json` for the structured preview, including planned content and file attributes. JSON cannot be combined with `--apply` or `--details`; a blocked or incomplete preview can return useful findings with an unsuccessful exit status.
+
+`--apply` is required to change the project; `--yes` alone does not apply an update. Each application prepares a fresh proposal rather than executing a saved preview.
+
+`--all` selects explicit author dependencies. Retained libraries are checked as context rather than independently upgraded.
 
 ### Keep or change exact pins
 
@@ -31,13 +37,36 @@ empack update sodium iris --select
 
 `VERSION_ID` is the provider's exact version/file ID, not its display version. Replace the keys and IDs with the choices you reviewed.
 
-Ordinary updates retain author pins. `update KEY… --pin KEY=ID` explicitly changes selected provider author pins together, with the same approval and retained-dependent checks. An exact pin replaces that root's automatic release preference, as with `pin`. The preview separates pin edits from installed selection changes. The result reports changed and kept dependencies separately; checking a dependency does not mean it was upgraded. After a direct author/bindings edit, use `sync` to reconcile that intent instead. See [selection and canonical identity](design/authoring.md#selection-and-canonical-identity).
+Ordinary updates retain author pins. `update KEY… --pin KEY=ID` explicitly changes the selected pins together, with the same approval and dependent checks; an exact pin takes precedence over that dependency’s automatic release preference.
 
-Use `update KEY… --select` to choose observed versions for named provider dependencies. The menu includes versions matching the pack's Minecraft and loader, labels prereleases and marks the installed version. Choosing deliberately pins that dependency and can override its automatic release preference. For a pack using `stable-and-beta`, alpha releases are absent from the menu unless you explicitly supply `--release-policy any`. It still only previews unless `--apply` is present. The printed `--pin` command repeats the choice without reopening the menu. Selection requires an interactive terminal; it cannot be combined with `--yes`, `--all`, `--pin` or `--json`. Local and URL sources use their ordinary update path.
+The preview distinguishes edits to pin settings from changes to selected files, then reports changed and kept dependencies separately. After editing author files or bindings directly, use `sync` to reconcile those settings instead; see [selection and canonical identity](design/authoring.md#selection-and-canonical-identity).
 
-`update --all` shows version checks, available changes and problems alongside the prepared proposal. A targeted check such as `update sodium` also shows why that dependency is kept, including an exact pin. Use `--details` for version choices and check information. Routine same-version held entries stay hidden, including with `--details`; add `--held` to include them. Pins, dependency constraints, and failed checks remain visible. Incomplete proposals automatically expand relevant diagnostic detail; `--no-details` suppresses that expansion while keeping essential errors. `--json` retains every row and the complete structured report. `--quiet` hides progress on stderr. Unknown results mean a check could not finish, not that a dependency is up to date.
+Use `update KEY… --select` to choose observed versions for named provider dependencies. The menu includes versions matching the pack's Minecraft and loader, labels prereleases and marks the installed version.
 
-Version choices follow your Minecraft, loader, pins and release preferences. They do not establish that the whole pack works together. Empack checks required dependencies and reports known mod conflicts; update preparation checks the proposed files separately. See [assessment semantics](design/assessment.md) for the scope and limits of these checks.
+Choosing deliberately pins that dependency and can override its automatic release preference. For a pack using `stable-and-beta`, alpha releases are absent from the menu unless you explicitly supply `--release-policy any`.
+
+It still only previews unless `--apply` is present. The printed `--pin` command repeats the choice without reopening the menu.
+
+Selection requires an interactive terminal; it cannot be combined with `--yes`, `--all`, `--pin` or `--json`. Local and URL sources use their ordinary update path.
+
+### Read the findings
+
+The report shows current and selected versions alongside available comparison information. “Latest” is scoped to the pack’s Minecraft and loader; “Latest (all)” can belong to another runtime, so neither line is a promise that the complete pack works together.
+
+- `UPDATE`: your settings select a different version; publication order may be unknown
+- `CHANGE`: the available publication dates establish that your settings select an older version
+- `HELD`: a pin, dependency constraint, or other policy keeps the selection
+- `FAILED`, `INCOMPLETE`, or `NOT CHECKED`: a lookup failed, evidence is missing, or the check was not attempted
+
+Missing optional version labels fall back to the exact provider identity. Version names are not compared as semantic versions to infer which publication is newer.
+
+A targeted check such as `update sodium` shows why that dependency is kept. Routine same-version holds stay hidden even with `--details`; add `--held` to include them, while meaningful holds and failed checks remain visible.
+
+Use `--details` for version choices and check information. Incomplete proposals expand relevant diagnostics automatically; `--no-details` suppresses that expansion without hiding essential errors.
+
+`--json` retains every row and the complete structured report. Use `--quiet` to hide progress on stderr; a missing progress update or an unknown result does not establish that a dependency is up to date.
+
+Version choices follow your Minecraft, loader, pins, and release preferences. Empack checks required dependencies and reports known mod conflicts; update preparation checks the proposed files separately. See [assessment semantics](design/assessment.md) for the scope and limits of these checks.
 
 ### Change Minecraft or loader requirements
 
@@ -50,9 +79,15 @@ empack migrate --minecraft 1.21.2 --loader fabric
 
 Review a disposable copy before applying runtime changes to a pack in use. Choose the actual game and loader you intend to support; this example does not establish that your mods support that combination.
 
-A migration preview checks the candidate and native file changes while preserving the author files. Use `--dry-run --json` for a structured preview, including native blockers. Applying without `--dry-run` resolves again and requires approval of the native changes. Referenced payloads are verified when acquired; a metadata preview does not establish that those bytes are available or runnable. Valid locked selections stay selected. Use `--loader-version` for an exact loader and repeat `--accept-version` for explicitly accepted alternative game versions; the candidate replaces the previous alternative list. Replacing a project requires `--replace KEY=modrinth:CANONICAL_ID` or `KEY=curseforge:NUMERIC_ID` and deliberately resets that root to compatible version policy. It does not convert configurations, worlds or private files.
+A migration preview checks the proposed runtime and file changes while preserving the author files. Use `--dry-run --json` for a structured preview, including native blockers.
 
-Add `--materialize` to acquire referenced bytes. Missing manual content can be saved and resumed with `pending resume ID --file KEY=PATH`. A changed author workspace invalidates the saved candidate. See the [assessment contract](design/assessment.md) for ranking, evidence limits and publication rules.
+Applying without `--dry-run` resolves again and requires approval of the native changes. Referenced payloads are verified when acquired; a metadata preview does not establish that those bytes are available or runnable.
+
+Valid locked selections stay selected. Use `--loader-version` for an exact loader and repeat `--accept-version` for explicitly accepted alternative game versions; the candidate replaces the previous alternative list.
+
+Replacing a project requires `--replace KEY=modrinth:CANONICAL_ID` or `KEY=curseforge:NUMERIC_ID` and deliberately resets that root to compatible version policy. It does not convert configurations, worlds or private files.
+
+Add `--materialize` to acquire referenced bytes. Missing manual content can be saved and resumed with `pending resume ID --file KEY=PATH`. Changes to the author project invalidate the saved request. See the [assessment contract](design/assessment.md) for ranking, evidence limits and publication rules.
 
 ## Check current selections
 

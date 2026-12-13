@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -20,6 +21,7 @@ import tempfile
 
 from verification.consumer import PRISM_COMMIT, require_supported_qt
 from verification.bootstrap import admit
+from verification.release_inputs import source_provenance
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,7 +56,11 @@ def main():
     parser.add_argument("--qmake", default="qmake")
     parser.add_argument("--java", default="java")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--release-inputs", type=Path,
+                        help="Admit only the recorded workspace version stamp from a clean release source")
     args = parser.parse_args()
+    release_inputs = json.loads(args.release_inputs.read_text(encoding="utf-8")) if args.release_inputs else None
+    provenance = source_provenance(ROOT, release_inputs)
     source = args.prism_source.resolve()
     if (checked(["git", "-C", str(source), "rev-parse", "HEAD"]).decode().strip() != PRISM_COMMIT
             or checked(["git", "-C", str(source), "status", "--porcelain"]).strip()):
@@ -73,6 +79,10 @@ def main():
         "scripts/check-prism-bootstrap.py", "scripts/check-prism-config.py",
         "scripts/consumer/prism-config-probe.cpp", "bootstrap/tests/test_bootstrap.py",
         "bootstrap/tests/fixtures/engine.rs",
+        "crates/empack/src/bootstrap_arguments.rs",
+        "scripts/verification/bootstrap.py", "scripts/verification/consumer.py",
+        "scripts/verification/evidence.py",
+        "scripts/verification/release_inputs.py",
         "bootstrap/src/test/java/design/inherent/empack/bootstrap/FixtureMain.java")}
     tail = fixtures.PrismWrapperTests.tail
     macro = fixtures.PrismWrapperTests.macro
@@ -126,7 +136,7 @@ def main():
                       "arguments": ["--fixture-argv", "Static metadata Ω 日本"], "append_arguments": True}
         (tools / "launch.json").write_text(json.dumps(invocation), encoding="utf-8")
         config = root / "instance.cfg"
-        configuration = fixtures.PrismWrapperTests().config()
+        configuration = fixtures.PrismWrapperTests().config().replace("ConfigVersion=1.2", "ConfigVersion=1.3")
         preparation = '"$INST_JAVA"' + tail.replace("launch.json", "prepare.json").removesuffix(" --")
         preparation += " --repair-prism-wrapper"
         configuration = configuration.replace("PreLaunchCommand=unchanged", "PreLaunchCommand=" + json.dumps(preparation))
@@ -134,6 +144,15 @@ def main():
         # Launcher settings are commonly saved between import and preparation.
         # Exercise the actual upstream QSettings writer, not just our exporter.
         checked([str(probe), "--resave", str(config)])
+        saved_configuration = config.read_bytes()
+        for key in (rb"mods_Page\Columns", rb"resourcepacks_Page\Columns",
+                    rb"shaderpacks_Page\Columns", rb"texturepacks_Page\Columns"):
+            assert key + b"=" in saved_configuration, key
+
+        def unrelated_settings(data):
+            masked, count = re.subn(rb"(?m)^WrapperCommand=[^\r\n]*", b"WrapperCommand=<managed>", data)
+            assert count == 1, "Expected one managed wrapper value"
+            return masked
         environment = {"INST_JAVA": str(java), "EMPACK_FIXTURE_VERSION": "0.8.5-beta"}
         preparation_record = dict(invocation, arguments=["--workdir", ".", "--yes", "instance", "ensure",
             ".minecraft/.empack-consumer/release.json", "--sha256", "0" * 64, "--layout", "prism", "--side", "client"],
@@ -153,6 +172,7 @@ def main():
             assert reloaded["wrapper"] == fixture("prism-wrapper-command", str(java)).decode().strip()
             observations.append({"case": "native-windows-repair-and-reload", "settings": reloaded})
         before_prepare = config.read_bytes()
+        assert unrelated_settings(before_prepare) == unrelated_settings(saved_configuration), "Repair changed unrelated saved settings"
         repeat = observe("--prepare", config, environment, cwd=game)
         assert repeat["started"] and repeat["normal_exit"] and repeat["exit_code"] == 0, repeat
         assert preparation_receipt.read_text() == "native preparation fixture invoked\n"
@@ -171,13 +191,13 @@ def main():
             assert b"fixture returned 7" in base64.b64decode(result["stderr"]), result
             observations.append({"case": "packaged-wrapper-process", "attempt": attempt, "result": result})
         assert not (game / "mods").exists()
-        if (admit(ROOT) != bootstrap or any(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != digest
+        if (source_provenance(ROOT, release_inputs) != provenance or admit(ROOT) != bootstrap or any(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != digest
                                            for name, digest in inputs.items())
                 or checked(["git", "-C", str(source), "status", "--porcelain"]).strip()):
             raise ValueError("Bootstrap or consumer inputs changed during execution")
         result = {"schema": 1, "status": "PASS", "kind": "prism-bootstrap-boundary",
                   "source_revision": checked(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).decode().strip(),
-                  "source_dirty": bool(checked(["git", "-C", str(ROOT), "status", "--porcelain"]).strip()),
+                  "source_dirty": bool(provenance["changed_paths"]), "source_provenance": provenance,
                   "created_at": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),
                   "prism_commit": PRISM_COMMIT, "environment": observe_environment(probe),
                   "java": checked([str(java), "-version"], stderr=subprocess.STDOUT).decode().strip(),

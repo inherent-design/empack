@@ -43,9 +43,13 @@ This is a syntax reference: supply the named local files and replace example pro
 
 ## Project identity and initialization
 
-Initialization establishes `pack.id` once. Initialization recommends Java from the selected runtime; `init --java MAJOR` overrides that preference within the admitted policy. A display name or version change preserves the pack ID. See the [manifest guide](manifest.md) for source-specific declarations and author-only projects.
+Initialization establishes `pack.id` once; changing the display name or version preserves that identity. It recommends Java for the selected runtime, and `init --java MAJOR` selects another major admitted by that runtime policy.
 
-With explicit Minecraft and loader versions, initialization records those exact choices without consulting a catalog or running Java. Legacy Forge 1.7.10 loader versions may include the `-1.7.10` suffix; empack stores the canonical loader version. When a required version is omitted, initialization uses official catalog discovery. A chosen loader version is recorded in the lock without adding an authored pin. These steps do not prove that runtime downloads are available or that the server will start; build and launch verify their own requirements.
+With explicit Minecraft and loader versions, initialization records those exact choices without consulting a catalog or running Java. Legacy Forge 1.7.10 loader versions may include the `-1.7.10` suffix; empack stores the canonical loader version.
+
+When a required version is omitted, initialization uses official catalog discovery. A chosen loader version is recorded in the lock without adding an authored pin.
+
+These steps do not prove that runtime downloads are available or that the server will start; build and launch verify their own requirements.
 
 ## Sources and pins
 
@@ -62,7 +66,13 @@ menu:
 
 `empack pin menu` records the current locked selection. `empack unpin menu` removes that restriction without selecting a newer file. Pinning removes a dependency's `releases` override because automatic preference does not apply to an exact pin. Unpinning uses the project preference unless you add an override again. Human version names are display labels, not dependency ranges.
 
-A local `path` is the source file, not its installed destination. `add` retains a file already inside the author checkout at that source path; an external file is copied into project storage to keep the declaration portable. World archive imports retain interpreted members as their own sources. Use `update KEY` to install a changed local source. `adopt KEY` records deliberate existing destination bytes; for a separate local source, those bytes must also match the source. Adoption does not install a missing or mismatched payload. A direct `url` normally requires expected content evidence. Add an entry like this under `dependencies`, replacing the address and digest with the file you intend to use:
+A local `path` names the source file, not its installed destination. `add` keeps an existing source inside the checkout or copies an external file into project storage so the declaration remains portable.
+
+World archive imports retain interpreted members as separate sources. Use `update KEY` to preview refreshing a changed local source, then `--apply` to install it.
+
+`adopt KEY` records a deliberate edit to an existing destination; a separate local source must also match. It does not install a missing or mismatched file.
+
+A direct URL requires independent content evidence or an explicit first-observed policy. Add an entry like this under `dependencies`, replacing the address and digest with your intended file:
 
 ```yaml
 textures:
@@ -97,15 +107,42 @@ dependencies:
     releases: any
 ```
 
-Newly initialized packs explicitly use `stable-and-beta`: stable and beta releases have equal priority, and the newest eligible version wins; alpha releases are excluded. Use `any` to include alpha releases with equal priority. Existing manifests that omit the policy keep the legacy `prefer-stable` meaning, which prefers stable releases but can fall back to beta or alpha. Explicit `prefer-stable`, `stable-only`, and `any` settings keep their previous meaning. `stable-only` excludes provider-classified prereleases. These labels describe provider classifications, not a guarantee that a mod works. Preferences govern new automatic choices; changing them does not certify or refresh every retained or exact-pinned selection. Implicit required dependencies use the project preference. `--release-policy` on update or migration overrides preferences for that operation without rewriting authored policy. Exact pins remain exact regardless of project preference. A pinned dependency cannot also declare its own release preference.
+New packs explicitly use `stable-and-beta`: stable and beta releases have equal priority, and the newest eligible publication wins. Alpha releases are excluded.
+
+Choose which provider release channels automatic selection may consider:
+
+- `stable-and-beta`: stable and beta have equal priority.
+- `stable-only`: exclude provider-classified prereleases.
+- `prefer-stable`: prefer stable releases, with beta or alpha as a fallback.
+- `any`: include all three channels with equal priority.
+
+Existing manifests with no policy keep `prefer-stable`; changing Empack does not silently migrate them. These are provider classifications, not a guarantee that a mod works.
+
+Preferences govern new automatic choices rather than refreshing every retained selection. Implicit required dependencies use the project preference.
+
+`--release-policy` on update or migration overrides preferences for that operation without editing the manifest. Exact pins remain exact, and a pinned dependency cannot also declare its own release preference.
 
 ## Integration and outputs
 
 Use `empack.bindings.yml` only for non-default destinations, stable file-role selection, archive mappings or installation policy. Keep it in version control alongside the manifest and lock. See [the model reference](design/model.md) for advanced forms and per-side requirements.
 
-`build.profiles` names outputs. Initialization and ad-hoc builds prefer references; use explicit `delivery: references` in hand-written profiles. The schema-6 `prism` and `server` presets retain their original meaning and bundle pack content as fixed snapshots in ZIP archives. Expanded profiles override individual options; `empack build --explain` displays the exact selected recipes. Omit `build` until you need outputs. The pack ID stays unchanged across renames and release labels. `runtime.java.preferred` selects a Java major within the [runtime policy](design/java.md). Initialization recommends the highest admitted major; `init --java MAJOR` selects another admitted major. Unknown compatibility requires an explicit choice and remains unqualified.
+`build.profiles` names outputs. Initialization and ad-hoc builds prefer references; write `delivery: references` explicitly in hand-written profiles.
 
-Use `empack check --documents` for local validation and lock status, `manifest explain menu` for a dependency’s source, recorded version, policy and placement, and `manifest diff` to see whether changed settings need synchronization. Add `--json` for complete inspection facts; the check report includes normalized settings under `authoring`. Download addresses are omitted from the human explanation because they may contain credentials or signed queries. The lock does not retain old display metadata or build profiles, so this is a constraint comparison, not a historical manifest diff. These inspection commands do not install or update content or contact providers.
+The schema-6 `prism` and `server` presets bundle fixed snapshots in ZIP archives. Expanded profiles override individual settings, and `empack build --explain` shows the selected recipes.
+
+Omit `build` until you need outputs. Renames and release labels do not change the pack ID.
+
+`runtime.java.preferred` chooses a major within the [runtime policy](design/java.md). Initialization recommends the highest admitted major; an unknown compatibility profile requires an explicit choice and remains unqualified.
+
+Inspect a change before synchronizing it:
+
+- `empack check --documents` validates local documents and reports lock status.
+- `empack manifest explain menu` shows that dependency's source, selection policy, and placement.
+- `empack manifest diff` compares current settings with the lock to identify needed synchronization.
+
+Add `--json` for complete inspection facts; the check report includes normalized settings under `authoring`. Human explanations omit download addresses because they may contain credentials or signed queries.
+
+The lock does not retain old display metadata or build profiles, so the comparison cannot reconstruct an earlier manifest. Inspection does not install content or contact providers.
 
 Commands preserve unrelated comments and ordering. Existing block declarations remain blocks when adding or removing a pin or changing a loader, source or build profile. If an edited YAML value uses anchors, flow collections or multiline syntax that cannot be changed safely, expand that value into a block mapping and retry. Empack reports the unsupported edit instead of silently reformatting the whole file.
 

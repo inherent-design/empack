@@ -280,7 +280,8 @@ def aggregate_status(results):
 
 
 def run_python(attempt, environment):
-    from verification.python_tests import BINDINGS, compare_inventory, inputs, platform_outcomes
+    from verification.python_tests import (BINDINGS, compare_inventory, execution_observations,
+                                          inputs, platform_outcomes)
     record = dict(schema=1, kind="python-suite-run", status="NOT_RUN", qualification=False,
                   created_at=datetime.now(timezone.utc).isoformat(), features="independent",
                   platform={"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()],
@@ -301,10 +302,11 @@ def run_python(attempt, environment):
         record.update(exit_code=code, timed_out=timed_out)
         inventory = json.loads((attempt / "inventory.json").read_text(encoding="utf-8"))
         classification = json.loads((ROOT / BINDINGS).read_text(encoding="utf-8"))
-        compare_inventory(inventory, classification)
         events = json.loads((attempt / "events.json").read_text(encoding="utf-8"))
         record["inventory_sha256"] = sha256(attempt / "inventory.json")
         record["events_sha256"] = sha256(attempt / "events.json")
+        record["execution_observed"] = execution_observations(inventory, events)
+        compare_inventory(inventory, classification)
         record["tests"], record["status"] = platform_outcomes(inventory, events, classification, record["platform"])
         if code or timed_out:
             record["status"] = "FAIL"
@@ -315,7 +317,10 @@ def run_python(attempt, environment):
     except (OSError, ValueError, RuntimeError, KeyError, KeyboardInterrupt) as error:
         record.update(status="FAIL", reason=str(error) or "Python verification interrupted")
     write_json(attempt / "receipt.json", record)
-    print(f"{record['status']}: {attempt / 'receipt.json'} ({len(record['tests'])} tests)", flush=True)
+    observed = record.get("execution_observed")
+    detail = (f"; {observed['completed']} completed test lifecycles, {observed['discovered']} discovered"
+              if observed else "; execution observations unavailable")
+    print(f"{record['status']}: {attempt / 'receipt.json'} ({len(record['tests'])} admitted results{detail})", flush=True)
     return 0 if record["status"] == "PASS" else 1
 
 

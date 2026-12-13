@@ -6,6 +6,7 @@ pub(super) struct RecordingDisplay {
     pub inner: Box<dyn DisplayProvider>,
     pub messages: Arc<Mutex<Vec<String>>>,
     pub include_status: bool,
+    pub progress_messages: Option<Arc<Mutex<Vec<String>>>>,
 }
 impl DisplayProvider for RecordingDisplay {
     fn status(&self) -> Box<dyn StatusProvider> {
@@ -16,10 +17,35 @@ impl DisplayProvider for RecordingDisplay {
         })
     }
     fn progress(&self) -> Box<dyn ProgressProvider> {
-        self.inner.progress()
+        match &self.progress_messages {
+            Some(messages) => Box::new(RecordingProgress {
+                inner: self.inner.progress(),
+                messages: messages.clone(),
+            }),
+            None => self.inner.progress(),
+        }
     }
     fn table(&self) -> Box<dyn StructuredProvider> {
         self.inner.table()
+    }
+}
+struct RecordingProgress {
+    inner: Box<dyn ProgressProvider>,
+    messages: Arc<Mutex<Vec<String>>>,
+}
+impl ProgressProvider for RecordingProgress {
+    fn message(&self, text: &str) {
+        self.messages.lock().unwrap().push(text.to_owned());
+        self.inner.message(text);
+    }
+    fn bar(&self, total: u64) -> Box<dyn ProgressTracker> {
+        self.inner.bar(total)
+    }
+    fn spinner(&self, message: &str) -> Box<dyn ProgressTracker> {
+        self.inner.spinner(message)
+    }
+    fn multi(&self) -> Box<dyn MultiProgressProvider> {
+        self.inner.multi()
     }
 }
 struct RecordingStatus {

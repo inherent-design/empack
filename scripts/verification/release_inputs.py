@@ -16,10 +16,10 @@ def release_version(value):
     return value
 
 
-def stamped_sources(root, version):
+def stamped_sources(root, version, *, source=None):
     version = release_version(version)
-    manifest = (root / "Cargo.toml").read_text(encoding="utf-8")
-    lock = (root / "Cargo.lock").read_text(encoding="utf-8")
+    manifest = (root / "Cargo.toml").read_text(encoding="utf-8") if source is None else source["Cargo.toml"]
+    lock = (root / "Cargo.lock").read_text(encoding="utf-8") if source is None else source["Cargo.lock"]
     original_manifest = tomllib.loads(manifest)
     original_lock = tomllib.loads(lock)
     workspace = original_manifest["workspace"]
@@ -74,6 +74,55 @@ def stamped_sources(root, version):
     if tomllib.loads(manifest) != expected_manifest or tomllib.loads(lock) != expected_lock:
         raise ValueError("Release stamping changed inputs beyond workspace package versions")
     return {"Cargo.toml": manifest, "Cargo.lock": lock}, sorted(names)
+
+
+def source_provenance(root, release_inputs=None):
+    """Observe dirty paths; admit a release stamp only against the committed source.
+
+    A dirty development observation remains useful component evidence. Supplying
+    release inputs instead requires the exact two-file version transformation;
+    arbitrary changes never become an expected stamp merely by sharing its paths.
+    """
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root)
+    revision = git("rev-parse", "HEAD").decode().strip()
+    tree = git("rev-parse", "HEAD^{tree}").decode().strip()
+    paths = sorted({path.decode("utf-8") for data in (
+        git("diff", "HEAD", "--name-only", "-z"),
+        git("ls-files", "--others", "--exclude-standard", "-z"))
+        for path in data.split(b"\0") if path})
+    result = dict(source_revision=revision, source_tree=tree, changed_paths=paths,
+                  classification="development-changes" if paths else "clean")
+    if release_inputs is None:
+        return result
+    record = release_inputs
+    if (record.get("schema") != 1 or record.get("kind") != "release-build-inputs"
+            or record.get("source_revision") != revision or record.get("source_tree") != tree
+            or record.get("build_date") != git("show", "-s", "--format=%cI", revision).decode().strip()
+            or set(paths) - {"Cargo.toml", "Cargo.lock"}
+            or git("diff", "HEAD", "--summary", "--", "Cargo.toml", "Cargo.lock").strip()
+            or any((root / name).is_symlink() or not (root / name).is_file()
+                   for name in ("Cargo.toml", "Cargo.lock"))):
+        raise ValueError("Consumer source differs from the reviewed release checkout")
+    raw = {name: git("show", f"HEAD:{name}") for name in ("Cargo.toml", "Cargo.lock")}
+    source = {name: value.decode("utf-8").replace("\r\n", "\n") for name, value in raw.items()}
+    stamped, names = stamped_sources(root, record["version"], source=source)
+    expected = {name: hashlib.sha256(text.encode("utf-8")).hexdigest() for name, text in stamped.items()}
+    # Git's checkout conversion may produce CRLF before the stamp on Windows.
+    # Admit only that explicit representation difference, not arbitrary old bytes.
+    before = record.get("before", {})
+    if (record.get("workspace_packages") != names or record.get("stamped") != expected
+            or any(sha256(root / name) != digest for name, digest in expected.items())
+            or set(before) != set(source)
+            or any(before[name] not in {
+                hashlib.sha256(source[name].encode()).hexdigest(),
+                hashlib.sha256(source[name].replace("\n", "\r\n").encode()).hexdigest()
+            } for name in source)
+            or record.get("toolchain_text_sha256") != hashlib.sha256(
+                (root / "rust-toolchain.toml").read_text(encoding="utf-8").encode()).hexdigest()):
+        raise ValueError("Consumer version stamp changed inputs beyond reviewed workspace versions")
+    return dict(result, classification="release-version-stamp", release_version=record["version"],
+                stamped=expected)
 
 
 def prepare(root, version):

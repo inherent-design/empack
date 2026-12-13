@@ -523,6 +523,9 @@ fn cli_managed_prism_rejects_consumer_grammar_mismatches_before_replacing_artifa
     .unwrap();
     let selected = BTreeSet::from([
         "supported-1.2",
+        "saved-ui-columns",
+        "nested-authority-alias",
+        "empty-ui-key-segment",
         "unicode-display-value-1.3",
         "legacy-shadow",
         "hash-quote-1.2",

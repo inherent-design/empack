@@ -30,13 +30,23 @@ flowchart TD
 
 ## Human presentation
 
-Application adapters turn shared report and outcome facts into human messages. Default output leads with the result and its selected scope, then useful changes or problems and a safe next action. Supporting evidence belongs in details or structured output. Use everyday terms such as checking, dependencies, files and saved work; keep exact versions, paths and recovery facts wherever they affect a decision.
+Application adapters render shared report and outcome facts for a person. Default output leads with the result and affected scope, then useful changes or problems and a safe next action.
+
+Put supporting evidence in details or structured output. Use everyday terms for user tasks, keeping exact versions, paths, and recovery facts when they affect a decision.
 
 Presentation labels and escaped text must not become dependency keys, choice keys, file selectors or other stored identities. Derive those values from their existing identity rules and raw inputs; format them only when presenting them to a person.
 
-A pinned dependency retains its authored exact version. A kept dependency has no selected change under the requested policy; that is not proof that no other version exists. Skipped work was not checked, while an incomplete result retains useful checks alongside unresolved failures. A managed file is verified against the release; a seed initializes a file and then preserves the recipient's copy. Explain ownership changes before offering a resolution.
+A pinned dependency retains its authored exact version. A held dependency has no selected change under the requested policy; that is not proof that no other version exists.
 
-Results use stdout; progress and diagnostics use stderr. Detect color and width for each destination independently, respecting explicit color settings. Prompts require terminal input and terminal stderr; redirecting result stdout does not disable a deliberate choice. Status, table and log writes suspend the same progress region while printing. Tracing spans retain diagnostic data without creating another animation. Keep JSON stdout parseable, preserve the report schema and all typed causes, and render the completed outcome even after cancellation.
+Skipped work was not checked, while an incomplete result retains useful checks alongside unresolved failures. A managed file is verified against the release; a seed initializes a file and then preserves the recipient's copy.
+
+Explain ownership changes before offering a resolution.
+
+Results use stdout; progress and diagnostics use stderr. Detect color and width for each destination independently, respecting explicit color settings.
+
+Prompts require terminal input and terminal stderr; redirecting stdout does not disable a deliberate choice. Status, tables, and logs suspend the same progress region while printing.
+
+Tracing spans retain diagnostic data without adding an animation. Keep JSON parseable, preserve schemas and typed causes, and render a completed outcome even after cancellation.
 
 Escape external terminal controls without altering inherited game streams. Copyable hints use the existing shell argument renderer and only offer flags that the actual command can accept. A preview identifies the selected directory before approval; viewing, saving an update offer, installing files and publishing are separate effects.
 
@@ -48,7 +58,11 @@ Shared acquisition, integrity, path validation, resource admission and publicati
 
 ## Authority boundaries
 
-Wire documents decode into untrusted DTOs. Validation constructs semantic values; signature verification constructs authenticated release values. Neither implies permission to write an instance. User or configured host policy grants an exact prepared operation. Verified candidate and publisher constructors remain internal.
+Wire documents decode into untrusted DTOs. Validation constructs semantic values; signature verification constructs authenticated release values.
+
+Neither implies permission to write an instance. User or configured host policy grants an exact prepared operation.
+
+Verified candidate and publisher constructors remain internal.
 
 Provider IDs prove syntax until catalog evidence establishes existence. A content address establishes observed bytes, not publisher identity. Root-relative paths establish portable spelling, not native filesystem confinement. Each proof belongs to the boundary that can establish it.
 

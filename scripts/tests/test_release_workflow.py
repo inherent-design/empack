@@ -71,6 +71,20 @@ class ReleaseChannelContracts(unittest.TestCase):
         root = Path(__file__).parents[2]
         release = (root / '.github/workflows/release.yml').read_text()
         pr = (root / '.github/workflows/pr-ci.yml').read_text()
+        source = release.split('  source:', 1)[1].split('  bootstrap:', 1)[0]
+        self.assertIn('actions: read', source)
+        self.assertIn('scripts/ci-verification.py release-source', source)
+        self.assertIn('needs: source', release.split('  bootstrap:', 1)[1].split('  build:', 1)[0])
+        publication = release.split('  release:', 1)[1]
+        self.assertIn('needs: [source, archive-gate, candidate-gate]', publication)
+        self.assertLess(publication.index('scripts/ci-verification.py release-source'),
+                        publication.index('uses: softprops/action-gh-release'))
+        steps = publication.split('\n      - ')
+        upload = next(index for index, step in enumerate(steps)
+                      if step.startswith('uses: softprops/action-gh-release'))
+        self.assertIn('scripts/ci-verification.py release-source', steps[upload - 1])
+        self.assertLess(publication.index('Generate release notes'),
+                        publication.index('scripts/ci-verification.py release-source'))
         action = (root / '.github/actions/prism-parser/action.yml').read_text()
         tooling = pr.split('  tooling:', 1)[1].split('\n  lint:', 1)[0]
         self.assertEqual(tooling.count('run: mise run check:docs'), 1)
@@ -192,6 +206,8 @@ class ReleaseChannelContracts(unittest.TestCase):
         self.assertIn("bootstrap/tests/test_bootstrap.py", hosts)
         self.assertIn("scripts/check-prism-bootstrap.py --prism-source .git/prism-source", hosts)
         self.assertIn("bootstrap/target/prism-bootstrap.json", hosts)
+        self.assertIn("'--release-inputs', '.git/bootstrap-inputs.json'", hosts)
+        self.assertIn('release_inputs=(--release-inputs .git/bootstrap-inputs.json)', hosts)
         self.assertIn("7d2d3c1ec6fcf8255ebacd02d9f792688575dfb4", hosts)
         self.assertIn("if: always()", hosts)
         self.assertIn("--builder cross --output .git/cross-product-build", pr)

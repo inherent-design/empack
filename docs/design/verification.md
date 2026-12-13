@@ -46,7 +46,13 @@ Map ordering is canonical by validated key. Order-sensitive URL alternatives, te
 
 No helper named `normalize` should silently alter content meaning. Prefer `parse_selector`, `canonicalize_provider_identity`, `validate_rel_path`, `resolve_layers`, and `fingerprint_recipe` so callers can see which contract is established.
 
-The public [diagnostic envelope](../../crates/empack-lib/src/engine/diagnostics.rs) provides stable codes and optional expected/observed evidence. Classification uses typed causes; unclassified failures retain an explicit generic code. Human-readable context remains available without becoming the automation contract. Publisher signature/envelope failure uses `publisher-authentication-failed`; an exact selected release address mismatch uses `release-identity-mismatch`. Neither means an upstream source digest failed or a user authorized mutation. `incompatible-engine` exposes the required version range and current engine version without granting a tool update. Source assertion mismatches and operation grants retain their separate `digest-mismatch` and `authorization-denied` classifications.
+The public [diagnostic envelope](../../crates/empack-lib/src/engine/diagnostics.rs) provides stable codes and optional expected/observed evidence. Classification uses typed causes; unclassified failures retain an explicit generic code.
+
+Human-readable context remains available without becoming the automation contract. Publisher signature/envelope failure uses `publisher-authentication-failed`; an exact selected release address mismatch uses `release-identity-mismatch`.
+
+Neither means an upstream source digest failed or a user authorized mutation. `incompatible-engine` exposes the required version range and current engine version without granting a tool update.
+
+Source assertion mismatches and operation grants retain their separate `digest-mismatch` and `authorization-denied` classifications.
 
 ## Contract tests and failure injection
 
@@ -113,7 +119,7 @@ Exercise actual Prism imports, platform archive readers and generated server sta
 
 Publish release A, install client and server, change local configuration and choices, then publish B with additions, removals and runtime changes. Verify expected bytes, retained user files, world sentinels and installed release state after update, repair, interruption/recovery and managed rollback. Failed preparation retains A; uncertain publication blocks launch.
 
-Trust tests cover wrong keys, unknown algorithms, duplicate fields, changed payloads, expired channels, sequence replay, same-sequence substitution, wrong pack/channel, key rotation/revocation and explicit rollback without lowering the trust floor. Test redirection and credential isolation independently from signature verification.
+Trust tests cover wrong keys, unknown algorithms, duplicate fields, changed payloads, unsupported expiry fields, sequence replay, same-sequence substitution, wrong pack/channel, key rotation/revocation, and explicit rollback without lowering the trust floor. Test redirection and credential isolation independently from signature verification.
 
 Compile external API fixtures that cannot construct authentication, approval or publication proofs directly. Keep production ports honest when using test doubles.
 

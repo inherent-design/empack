@@ -26,15 +26,53 @@ REVISION = "a" * 40
 
 
 class ChangeSelection(unittest.TestCase):
+    def test_release_requires_the_latest_exact_main_gate_without_selecting_an_older_pass(self):
+        run = dict(id=71, run_number=20, run_attempt=2, head_sha=REVISION, head_branch="main",
+                   event="push", path=".github/workflows/pr-ci.yml", head_repository=dict(full_name="owner/project"),
+                   status="completed", conclusion="success")
+        job = dict(id=81, name="verification-gate", head_sha=REVISION, run_id=71,
+                   status="completed", conclusion="success")
+        runs = dict(total_count=1, workflow_runs=[run])
+        jobs = dict(total_count=1, jobs=[job])
+        queries = []
+        def query(path):
+            queries.append(path)
+            return copy.deepcopy(jobs if "/attempts/" in path else runs)
+        result = ci.release_source("owner/project", REVISION, query)
+        self.assertEqual((result["run_id"], result["run_attempt"], result["gate_job_id"]), (71, 2, 81))
+        self.assertFalse(result["qualification"])
+        self.assertIn("head_sha=" + REVISION, queries[0])
+        self.assertIn("/71/attempts/2/jobs?", queries[1])
+        for field, value in (("head_sha", "b" * 40), ("head_branch", "dev"), ("event", "pull_request"),
+                             ("path", ".github/workflows/other.yml"), ("status", "in_progress"),
+                             ("conclusion", "cancelled"), ("conclusion", "failure"), ("conclusion", "skipped")):
+            original = run[field]; run[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                ci.release_source("owner/project", REVISION, query)
+            run[field] = original
+        older = dict(run, id=70, run_number=19)
+        runs.update(total_count=2, workflow_runs=[older, dict(run, status="in_progress", conclusion=None)])
+        with self.assertRaisesRegex(ValueError, "complete it successfully"):
+            ci.release_source("owner/project", REVISION, query)
+        runs.update(total_count=1, workflow_runs=[run])
+        for supplied in ([], [dict(job, conclusion="skipped")], [dict(job, head_sha="b" * 40)], [job, job]):
+            jobs.update(total_count=len(supplied), jobs=supplied)
+            with self.subTest(jobs=supplied), self.assertRaises(ValueError):
+                ci.release_source("owner/project", REVISION, query)
+        runs["total_count"] = 1000
+        with self.assertRaisesRegex(ValueError, "bounded Main"):
+            ci.release_source("owner/project", REVISION, query)
+
     def test_docs_and_editor_schemas_select_executable_tooling_without_native_matrix(self):
         plan = ci.selection(["README.md", ".github/README.md", "docs/schemas/empack.schema-6.json",
-                             "docs/review-markers.json"], trusted=False)
+                             "docs/writing.md"], trusted=False)
         self.assertEqual(plan["required_jobs"], ["tooling", "bootstrap"])
         self.assertFalse(plan["native_targets"])
         self.assertFalse(plan["blocked_jobs"])
 
     def test_unknown_non_document_changes_cannot_skip_native_checks(self):
-        for path in ("new-component/data.bin", "docs/schemas/helper.py", "docs/unknown-policy.json"):
+        for path in ("new-component/data.bin", "docs/schemas/helper.py", "docs/unknown-policy.json",
+                     "docs/review-markers.json"):
             with self.subTest(path=path):
                 plan = ci.selection([path], trusted=False)
                 self.assertEqual(plan["native_targets"], list(ci.TARGETS))

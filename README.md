@@ -4,9 +4,11 @@
 
 [![Verification](https://img.shields.io/github/actions/workflow/status/inherent-design/empack/pr-ci.yml?branch=main&style=flat&label=verification)](https://github.com/inherent-design/empack/actions/workflows/pr-ci.yml) [![Release checks](https://img.shields.io/github/actions/workflow/status/inherent-design/empack/release.yml?style=flat&label=release%20checks)](https://github.com/inherent-design/empack/actions/workflows/release.yml)
 
-Empack creates, exports, and updates Minecraft modpacks. Keep mods and runtime choices in `empack.yml`, record exact versions in `empack.lock`, and build an archive for your launcher or server. You can also publish signed pack updates for Empack-managed installations.
+Empack creates, exports, and updates Minecraft modpacks. Describe the mods and runtime in `empack.yml`, then build an archive for your launcher or server.
 
-This documentation describes the source revision you are reading. Use the documentation at your installed release tag. Review [supported formats and older projects](docs/troubleshooting.md#older-author-projects) before opening an existing project with that release.
+Empack records exact dependency and runtime selections in `empack.lock`. You can also publish signed pack updates for Empack-managed installations.
+
+Use the documentation at your installed release tag, especially when opening an existing project. [Supported formats and older projects](docs/troubleshooting.md#older-author-projects) explains compatibility and recovery boundaries.
 
 Have a pack to play? Import its `.mrpack` or launcher ZIP into your launcher, or follow the supplied [server instructions](docs/servers.md). The steps below are for making a pack. Managed Prism and server distributions include their own Empack preparation tool; players do not need a global CLI installation.
 
@@ -33,7 +35,9 @@ empack --workdir my-pack add --platform modrinth sodium
 empack --workdir my-pack build modrinth
 ```
 
-Review the selected loader, mod, and file changes when prompted, then confirm. Empack creates `my-pack/empack.yml`, an exact `empack.lock`, and a `.mrpack` under `my-pack/dist/`. Import that archive into your launcher and start the new instance. The launcher acquires the referenced files; exporting alone does not install or launch Minecraft.
+Review the selected loader, mod, and file changes when prompted, then confirm. Empack creates `my-pack/empack.yml`, an exact `empack.lock`, and a `.mrpack` under `my-pack/dist/`.
+
+Import that archive into your launcher and start the new instance. The launcher acquires the referenced files; exporting alone does not install or launch Minecraft.
 
 To include your own configuration, put it under `my-pack/pack/`, for example `pack/config/example.toml`, then build again. After editing dependency or runtime declarations in `empack.yml`, run `empack --workdir my-pack sync` before building. Keep the manifest, lock, configuration sources, and any `empack.bindings.yml` in version control; `dist/` contains the files you distribute.
 

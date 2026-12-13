@@ -16,13 +16,23 @@ The owning driver accepts a result only when its operation and attempt are still
 
 Admission uses checked arithmetic and accounts for concurrent retained inputs and outputs, not only task count. Reservation estimates help scheduling but cannot guarantee physical RAM usage or allocator success. Actual downloads, decompression, captured output, and file count have separate enforced bounds.
 
-The CLI admits up to 2 GiB of estimated memory, 128 GiB of temporary storage and 2,048 file reservations. These are accounting limits, not allocations or download sizes. Forge-family installers run with a 1,024 MiB Java heap and reserve another 128 MiB for overhead. Their output capture is bounded separately from project capture: 1,024 entries, 2 GiB per file and 4 GiB in total. Installer work, retained project inputs and subsequent assembly must fit the shared budget; raising only the Java heap does not raise that budget. Admission failures report the requested quantity and configured or currently available capacity, with byte units made explicit. Runtime wrappers preserve the resource-admission diagnostic code and its expected/observed quantities.
+The CLI admits up to 2 GiB of estimated memory, 128 GiB of temporary storage and 2,048 file reservations. These are accounting limits, not allocations or download sizes.
+
+Forge-family installers run with a 1,024 MiB Java heap and reserve another 128 MiB for overhead. Their output capture is bounded separately from project capture: 1,024 entries, 2 GiB per file and 4 GiB in total.
+
+Installer work, retained project inputs and subsequent assembly must fit the shared budget; raising only the Java heap does not raise that budget. Admission failures report the requested quantity and configured or currently available capacity, with byte units made explicit.
+
+Runtime wrappers preserve the resource-admission diagnostic code and its expected/observed quantities.
 
 After a parser retires, its retained result may release unused allowance based on the observed manifest size and entry count. This transfer can only shrink the reservation. Import inspection keeps its configured parsing bounds, then charges the retained model for the inspected input so extraction does not also carry unused parser capacity.
 
-Continuation admission follows the observed record and encoded model size, independently of the maximum permitted document size. Loading first measures the native record, reserves its decoding allowance, and bounds the read to that observation; growth requires a fresh attempt. Encoding estimates include variable metadata, file roles, placements, locators and extensions before allocating wire representations. Small records must remain usable under small budgets. Limits and identity checks still apply, and retained decoded records keep their reservations until released.
+Continuation admission follows the observed record and encoded model size, independently of the maximum permitted document size. Loading first measures the native record, reserves its decoding allowance, and bounds the read to that observation; growth requires a fresh attempt.
 
-Reject an oversized request immediately; do not leave it waiting forever for capacity that can never exist. A busy request may wait with cancellation or return a retryable outcome. Do not cancel a previous usable attempt merely because a replacement failed admission.
+Encoding estimates include variable metadata, file roles, placements, locators and extensions before allocating wire representations. Small records must remain usable under small budgets.
+
+Limits and identity checks still apply, and retained decoded records keep their reservations until released.
+
+Reject an oversized request immediately; do not leave it waiting forever for capacity that can never exist. A busy request may wait with cancellation or return an outcome that permits a later fresh attempt. Do not cancel a previous usable attempt merely because a replacement failed admission.
 
 Calling `cancel` does not release the permit. Receiving a result also does not necessarily prove worker retirement. Release only when the task and its owned scratch resources have retired or their ownership has explicitly transferred to another charged object.
 
@@ -46,7 +56,7 @@ Close new operation admission
 
 `Engine::shutdown` is async and must be awaited by an orderly host. Dropping the runtime or terminating the process is handled as a crash, not guaranteed clean shutdown. No destructor attempts unbounded blocking cleanup.
 
-The engine is still a library running ordinary owned tasks, not a daemon or a generic distributed execution framework.
+The engine remains a library of owned operations; embedding it does not create a daemon or distributed execution service.
 
 ### Status is not a queue of indispensable events
 
@@ -54,13 +64,23 @@ Keep the authoritative latest status and terminal result in an operation-owned r
 
 A cache hit follows the same result-publication order as a worker completion. Subscriber callbacks do not run while holding internal mutation locks. Test cached and worker-produced results against the same ordering contract.
 
-Terminal completion stores the original driver result and all faults observed while joining workers independently of the headline. A driver can return a useful result while another worker fails; preserve both. Earlier explicit retirement faults remain recorded when the supervisor closes the scope again. An immutable `TerminalDetails` sidecar supplies these facts without adding exhaustive status or outcome variants. Registry release removes its owner entry, while retained readers keep the result and any accounted output alive. The CLI uses those facts to retain original typed failures and successful service results, expose known receipts, and refuse an automatic continuation after retirement failure. Diagnostic `runtime_failures` records safe phase/code facts; a cancellation request cannot mask a retirement fault as an ordinary interruption. These fault records neither replace native ownership barriers nor establish that an arbitrary process is still alive.
+Terminal completion stores the original driver result and all faults observed while joining workers independently of the headline. A driver can return a useful result while another worker fails; preserve both.
+
+Earlier explicit retirement faults remain recorded when the supervisor closes the scope again. An immutable `TerminalDetails` sidecar supplies these facts without adding exhaustive status or outcome variants.
+
+Registry release removes its owner entry, while retained readers keep the result and any accounted output alive. The CLI uses those facts to retain original typed failures and successful service results, expose known receipts, and refuse an automatic continuation after retirement failure.
+
+Diagnostic `runtime_failures` records safe phase/code facts; a cancellation request cannot mask a retirement fault as an ordinary interruption. These fault records neither replace native ownership barriers nor establish that an arbitrary process is still alive.
 
 A structured log may retain detailed diagnostics with its own size/rotation policy. Do not convert every progress line into permanent operation history. Renderers can be slow or disconnected without controlling backend deadlines.
 
 Removal refusals distinguish `dependency-required` from `dependency-evidence-incomplete`. Their optional `related_selections` list contains the exact retained logical keys used by the planner; it is omitted when empty, and older diagnostic records without the field still decode. Unknown acknowledgement cannot override a known required edge. Human guidance names the affected selections and explains that `--forget` removes authoring roots while keeping installed content.
 
-Provider exact, selector, and version-only lookup failures retain validated request context on the original typed cause. Exact requests name both project and selection even when project metadata fails first; selector and version-only requests preserve their narrower knowledge without inventing a canonical project. The structured `acquisition-failed` diagnostic identifies the request in `object`, the requested metadata boundary in `expected`, and the safe catalog classification in `observed`. Headers, response bodies, credentials, and raw transport locators are excluded. Catalog error messages remain supplemental; classification never parses their wording. Search and compatibility-list lookup have their own request and diagnostic paths; these checks do not qualify every catalog operation or cache state.
+Provider exact, selector, and version-only lookup failures retain validated request context on the original typed cause. Exact requests name both project and selection even when project metadata fails first; selector and version-only requests preserve their narrower knowledge without inventing a canonical project.
+
+The structured `acquisition-failed` diagnostic identifies the request in `object`, the requested metadata boundary in `expected`, and the safe catalog classification in `observed`. Headers, response bodies, credentials, and raw transport locators are excluded.
+
+Catalog error messages remain supplemental; classification never parses their wording. Search and compatibility-list lookup have their own request and diagnostic paths; these checks do not qualify every catalog operation or cache state.
 
 ## Decisions, restricted downloads, and continuation
 

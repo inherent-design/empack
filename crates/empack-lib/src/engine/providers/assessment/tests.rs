@@ -176,7 +176,184 @@ async fn changed_rows_require_joint_validation_and_pins_remain_exact() {
         "Version2"
     );
     assert_eq!(report.joint.state, "validated");
+    exact_observations_survive_candidate_ranking().await;
 }
+
+async fn exact_observations_survive_candidate_ranking() {
+    // These are independent provider responses. Metadata never supplies selection authority.
+    for mode in [
+        "automatic",
+        "held-current",
+        "exact-other",
+        "unlisted",
+        "filtered",
+        "blank",
+        "empty",
+        "missing-label",
+        "unicode",
+        "missing-current",
+        "equal-date",
+        "offset-date",
+        "older",
+        "invalid-date",
+        "contradiction",
+    ] {
+        let mut server = Server::new_async().await;
+        let mut current = version("Project1", "Version1", "1.20.1", json!([]));
+        current["version_number"] = json!("Current beta");
+        current["version_type"] = json!("beta");
+        current["date_published"] = json!("2025-01-01T00:00:00Z");
+        match mode {
+            "unlisted" => current["status"] = json!("unlisted"),
+            "filtered" => current["game_versions"] = json!(["1.19.4"]),
+            "blank" => current["version_number"] = json!(" \t\n"),
+            "empty" => current["version_number"] = json!(""),
+            "missing-label" => {
+                current.as_object_mut().unwrap().remove("version_number");
+            }
+            "unicode" => current["version_number"] = json!("日本 Ω same label"),
+            "equal-date" => current["date_published"] = json!("2026-01-01T00:00:00Z"),
+            "offset-date" => current["date_published"] = json!("2026-01-01T01:00:00+01:00"),
+            "older" => current["date_published"] = json!("2027-01-01T00:00:00Z"),
+            "invalid-date" => current["date_published"] = json!("not-a-date"),
+            _ => {}
+        }
+        let selected = version("Project1", "Version2", "1.20.1", json!([]));
+        let mut explicit = version("Project1", "Version4", "1.20.1", json!([]));
+        explicit["version_number"] = json!("Deliberate older selection");
+        explicit["date_published"] = json!("2024-01-01T00:00:00Z");
+        let mut upstream = version("Project1", "Version3", "1.21.1", json!([]));
+        upstream["date_published"] = json!("2028-01-01T00:00:00Z");
+        server.mock("GET", "/project/Project1")
+            .with_body(json!({"id":"Project1", "slug":"project-one", "title":"Project one", "project_type":"resourcepack"}).to_string())
+            .create_async().await;
+        let mut values = vec![selected.clone(), explicit.clone(), upstream];
+        if mode != "missing-current" {
+            values.push(current.clone());
+        }
+        if mode == "contradiction" {
+            let mut conflicting = current.clone();
+            conflicting["date_published"] = json!("2023-01-01T00:00:00Z");
+            values.push(conflicting);
+        }
+        let catalog = server
+            .mock("GET", "/project/Project1/version")
+            .match_query(Matcher::Any)
+            .expect(1)
+            .with_body(json!(values).to_string())
+            .create_async()
+            .await;
+        for value in [&current, &selected, &explicit] {
+            server
+                .mock(
+                    "GET",
+                    format!("/version/{}", value["id"].as_str().unwrap()).as_str(),
+                )
+                .with_body(value.to_string())
+                .create_async()
+                .await;
+        }
+        let project = fixture(&[("root", "Project1", "Version1")], &["root"], &[], true);
+        let mut intent = project.intent().clone();
+        let identity = project
+            .lock()
+            .dependencies
+            .values()
+            .next()
+            .unwrap()
+            .selected
+            .as_ref()
+            .unwrap()
+            .clone();
+        let requested = identity.project.parse_pin("Version4").unwrap();
+        if mode.starts_with("held-") {
+            intent.roots.values_mut().next().unwrap().selection =
+                DependencySelection::ProviderPin(if mode == "held-current" {
+                    identity.selection.clone()
+                } else {
+                    requested.clone()
+                });
+        }
+        let revision = DocumentCodec
+            .decode_intent(
+                &DocumentCodec.encode_intent(&intent).unwrap(),
+                "exact-observation",
+            )
+            .unwrap()
+            .semantic_revision();
+        let mut lock = project.lock().clone();
+        lock.intent_revision = revision;
+        let project = ResolvedProject::validate(intent, lock, revision).unwrap();
+        let before = DocumentCodec.encode_lock(&project).unwrap();
+        let mut request = AssessmentRequest::default();
+        if mode == "exact-other" {
+            request
+                .exact
+                .insert(DependencyKey::parse("root").unwrap(), requested);
+        }
+        let (result, _) =
+            assess_request(&server, project.clone(), request, ClosureLimits::default()).await;
+        let report = result.unwrap();
+        let row = &report.dependencies[0];
+        let observed = row.current.as_ref().unwrap();
+        if matches!(mode, "invalid-date" | "contradiction") {
+            assert!(!report.is_complete(), "{mode}");
+            assert!(
+                row.reasons.contains(&UpdateReason::InvalidEvidence),
+                "{mode}: {:?}",
+                row.reasons
+            );
+            assert!(observed.published_at.is_none());
+        } else {
+            assert!(report.is_complete(), "{mode}: {:?}", row.reasons);
+            let expected_label = match mode {
+                "blank" | "empty" | "missing-label" | "missing-current" => None,
+                "unicode" => Some("日本 Ω same label"),
+                _ => Some("Current beta"),
+            };
+            assert_eq!(observed.version.as_deref(), expected_label, "{mode}");
+            assert_eq!(
+                observed.channel,
+                if mode == "missing-current" {
+                    None
+                } else {
+                    Some("beta")
+                },
+                "{mode}"
+            );
+            assert_eq!(observed.selection, "Version1");
+            let permitted = row.permitted.as_ref().unwrap();
+            assert_eq!(
+                permitted.selection,
+                match mode {
+                    "held-current" => "Version1",
+                    "exact-other" | "held-other" => "Version4",
+                    _ => "Version2",
+                },
+                "{mode}"
+            );
+            if matches!(mode, "exact-other" | "held-other") {
+                assert_eq!(
+                    permitted.version.as_deref(),
+                    Some("Deliberate older selection")
+                );
+            }
+            assert_eq!(
+                row.selects_earlier_publication(),
+                matches!(mode, "older" | "exact-other" | "held-other"),
+                "{mode}"
+            );
+            let machine = serde_json::to_value(&report).unwrap();
+            assert_eq!(
+                machine["dependencies"][0]["current"],
+                serde_json::to_value(observed).unwrap()
+            );
+        }
+        assert_eq!(DocumentCodec.encode_lock(&project).unwrap(), before);
+        catalog.assert_async().await;
+    }
+}
+
 #[tokio::test]
 async fn declared_incompatibilities_do_not_claim_placement_aware_validation() {
     let mut server = Server::new_async().await;
@@ -1221,6 +1398,7 @@ async fn analyzed_update_keeps_independent_findings_and_original_provider_error(
 async fn version_selection_refuses_unobserved_choices_and_keeps_the_original_deadline() {
     struct Choice {
         late: bool,
+        deliberate: bool,
     }
     impl UpdateVersionSelector for Choice {
         fn choose<'a>(
@@ -1229,7 +1407,10 @@ async fn version_selection_refuses_unobserved_choices_and_keeps_the_original_dea
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<PinSelector>> + Send + 'a>>
         {
             Box::pin(async move {
-                assert_eq!(choices.versions.len(), 1);
+                assert_eq!(choices.versions.len(), if self.deliberate { 2 } else { 1 });
+                if self.deliberate {
+                    return Ok(choices.current.project.parse_pin("Version4").unwrap());
+                }
                 if self.late {
                     tokio::time::pause();
                     tokio::time::advance(std::time::Duration::from_secs(301)).await;
@@ -1240,9 +1421,32 @@ async fn version_selection_refuses_unobserved_choices_and_keeps_the_original_dea
             })
         }
     }
-    for (late, empty) in [(false, false), (false, true), (true, false)] {
+    for (late, empty, deliberate) in [
+        (false, false, false),
+        (false, true, false),
+        (true, false, false),
+        (false, false, true),
+    ] {
         let mut server = Server::new_async().await;
-        if empty {
+        if deliberate {
+            server.mock("GET", "/project/Project1").with_body(json!({"id":"Project1","slug":"Project1","title":"Project1","project_type":"resourcepack"}).to_string()).create_async().await;
+            let newest = version("Project1", "Version2", "1.20.1", json!([]));
+            let mut chosen = version("Project1", "Version4", "1.20.1", json!([]));
+            chosen["version_number"] = json!("Chosen Ω");
+            chosen["date_published"] = json!("2024-01-01T00:00:00Z");
+            server
+                .mock("GET", "/project/Project1/version")
+                .match_query(Matcher::Any)
+                .expect(1)
+                .with_body(json!([newest, chosen.clone()]).to_string())
+                .create_async()
+                .await;
+            server
+                .mock("GET", "/version/Version4")
+                .with_body(chosen.to_string())
+                .create_async()
+                .await;
+        } else if empty {
             server.mock("GET", "/project/Project1").with_body(json!({"id":"Project1","slug":"Project1","title":"Project1","project_type":"resourcepack"}).to_string()).create_async().await;
             server
                 .mock("GET", "/project/Project1/version")
@@ -1270,7 +1474,7 @@ async fn version_selection_refuses_unobserved_choices_and_keeps_the_original_dea
         );
         let mut handle = runtime
             .start(move |mut scope| async move {
-                let mut selector = Choice { late };
+                let mut selector = Choice { late, deliberate };
                 Ok(catalog
                     .analyze_provider_update(
                         &mut scope,
@@ -1290,7 +1494,20 @@ async fn version_selection_refuses_unobserved_choices_and_keeps_the_original_dea
         let OperationOutcome::Completed(result) = &*outcome else {
             panic!("Selection operation failed")
         };
-        if empty {
+        if deliberate {
+            let analysis = result.as_ref().unwrap();
+            assert!(analysis.report.is_complete());
+            let row = &analysis.report.dependencies[0];
+            let chosen = row.permitted.as_ref().unwrap();
+            assert_eq!(chosen.selection, "Version4");
+            assert_eq!(chosen.version.as_deref(), Some("Chosen Ω"));
+            assert_eq!(chosen.published_at.as_deref(), Some("2024-01-01T00:00:00Z"));
+            assert_eq!(row.compatible.as_ref().unwrap().selection, "Version2");
+            assert!(matches!(
+                &analysis.selected_pins[&DependencyKey::parse("root").unwrap()],
+                PinSelector::ModrinthVersion(id) if id.as_str() == "Version4"
+            ));
+        } else if empty {
             let analysis = result.as_ref().unwrap();
             assert!(analysis.report.dependencies[0].catalog_complete);
             assert_eq!(analysis.report.dependencies[0].state, "unavailable");

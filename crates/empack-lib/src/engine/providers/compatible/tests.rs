@@ -35,7 +35,7 @@ fn version(id: &str, channel: &str, date: &str, game: &str, loader: &str) -> Val
 }
 fn page(project: &CanonicalProject, policy: ReleasePolicy, versions: Vec<Value>) -> Page {
     parse_page(
-        CatalogScanMode::Observe,
+        CatalogScanOptions::new(CatalogScanMode::Observe),
         project,
         &request(project, policy),
         &serde_json::to_vec(&versions).unwrap(),
@@ -114,7 +114,7 @@ fn stable_and_beta_selects_newest_eligible_release_without_implicitly_admitting_
         .is_empty()
     );
     let result = parse_page(
-        CatalogScanMode::Choose,
+        CatalogScanOptions::new(CatalogScanMode::Choose),
         &project,
         &request(&project, ReleasePolicy::StableAndBeta),
         &serde_json::to_vec(&records).unwrap(),
@@ -289,7 +289,7 @@ fn malformed_dates_wrong_ownership_and_entry_overflow_cannot_select_a_file() {
         let mut bad = original.clone();
         bad[field] = json!(value);
         let error = parse_page(
-            CatalogScanMode::Observe,
+            CatalogScanOptions::new(CatalogScanMode::Observe),
             &project,
             &request,
             &serde_json::to_vec(&vec![bad]).unwrap(),
@@ -312,7 +312,7 @@ fn malformed_dates_wrong_ownership_and_entry_overflow_cannot_select_a_file() {
     }
     assert!(
         parse_page(
-            CatalogScanMode::Observe,
+            CatalogScanOptions::new(CatalogScanMode::Observe),
             &project,
             &request,
             &serde_json::to_vec(&vec![original]).unwrap(),
@@ -342,7 +342,7 @@ fn malformed_version_diagnostics_identify_the_record_or_missing_field() {
             bad["date_published"] = Value::Null;
         }
         let error = parse_page(
-            CatalogScanMode::Observe,
+            CatalogScanOptions::new(CatalogScanMode::Observe),
             &project,
             &request,
             &serde_json::to_vec(&vec![bad]).unwrap(),
@@ -665,7 +665,7 @@ fn unavailable_records_need_identity_but_not_downloadable_file_evidence() {
         };
         let request = request(&project, ReleasePolicy::Any);
         let parsed = parse_page(
-            CatalogScanMode::Observe,
+            CatalogScanOptions::new(CatalogScanMode::Observe),
             &project,
             &request,
             &encode(vec![unavailable.clone(), eligible.clone()]),
@@ -683,7 +683,7 @@ fn unavailable_records_need_identity_but_not_downloadable_file_evidence() {
         }
         assert!(
             parse_page(
-                CatalogScanMode::Observe,
+                CatalogScanOptions::new(CatalogScanMode::Observe),
                 &project,
                 &request,
                 &encode(vec![unavailable, eligible]),
@@ -934,7 +934,7 @@ fn explicit_version_choices_keep_eligible_prereleases_without_weakening_admissio
     ];
     let bytes = serde_json::to_vec(&versions).unwrap();
     let parsed = parse_page(
-        CatalogScanMode::Choose,
+        CatalogScanOptions::new(CatalogScanMode::Choose),
         &project,
         &request,
         &bytes,
@@ -963,7 +963,7 @@ fn explicit_version_choices_keep_eligible_prereleases_without_weakening_admissio
     );
     assert!(
         parse_page(
-            CatalogScanMode::Choose,
+            CatalogScanOptions::new(CatalogScanMode::Choose),
             &project,
             &request,
             &bytes,
@@ -976,7 +976,7 @@ fn explicit_version_choices_keep_eligible_prereleases_without_weakening_admissio
     let mut malformed = versions;
     malformed[1]["files"] = json!([]);
     let error = parse_page(
-        CatalogScanMode::Choose,
+        CatalogScanOptions::new(CatalogScanMode::Choose),
         &project,
         &request,
         &serde_json::to_vec(&malformed).unwrap(),

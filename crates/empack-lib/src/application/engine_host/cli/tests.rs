@@ -159,8 +159,9 @@ async fn all_update_visibility_uses_the_callers_scope_without_changing_selection
         .as_str()
         .to_owned();
     let before = crate::test_support::file_bytes(root.path());
+    let provider_endpoint = server.url();
     let services = || dependencies::AdditionServices {
-        catalog: ProviderCatalog::for_loopback_tests(&server.url(), None),
+        catalog: ProviderCatalog::for_loopback_tests(&provider_endpoint, None),
         transport: HttpAcquisition::for_loopback_tests(),
         files: DirectFileLimits::default(),
     };
@@ -260,6 +261,219 @@ async fn all_update_visibility_uses_the_callers_scope_without_changing_selection
             "pin intent must not materialize a deferred file"
         );
     }
+    // Exercise actual catalog -> engine report -> CLI adapter for identities
+    // outside the ranked summaries, and an intentionally older stable choice.
+    for older in [false, true] {
+        let mut current = version.clone();
+        current["version_type"] = json!("beta");
+        let mut selected = version.clone();
+        selected["id"] = json!("RootVer2");
+        selected["version_number"] = json!("Selected release");
+        selected["date_published"] = json!(if older {
+            "2025-01-01T00:00:00Z"
+        } else {
+            "2027-01-01T00:00:00Z"
+        });
+        let mut upstream = version.clone();
+        upstream["id"] = json!("RootVer3");
+        upstream["version_number"] = json!("Another game version");
+        upstream["date_published"] = json!("2030-01-01T00:00:00Z");
+        upstream["game_versions"] = json!(["1.99.0"]);
+        server
+            .mock("GET", "/version/RootVer2")
+            .with_body(selected.to_string())
+            .create_async()
+            .await;
+        server
+            .mock("GET", "/project/Root0001/version")
+            .match_query(mockito::Matcher::Any)
+            .with_body(json!([current, selected, upstream]).to_string())
+            .create_async()
+            .await;
+        let before = crate::test_support::file_bytes(root.path());
+        for json_output in [false, true] {
+            let (host, messages) = session(root.path(), false).record_status_messages();
+            super::update::update_with_services(
+                &host,
+                crate::application::cli::UpdateArgs {
+                    all: true,
+                    json: json_output,
+                    release_policy: Some(crate::application::cli::CliReleasePolicy::PreferStable),
+                    ..Default::default()
+                },
+                services(),
+            )
+            .await
+            .unwrap();
+            let messages = messages.lock().unwrap();
+            let text = messages.join("\n");
+            if json_output {
+                let reports: Vec<serde_json::Value> = messages
+                    .iter()
+                    .filter_map(|m| serde_json::from_str(m).ok())
+                    .collect();
+                assert_eq!(reports.len(), 1);
+                let row = &reports[0]["discovery"]["dependencies"][0];
+                assert_eq!(row["current"]["version"], "1.0");
+                assert_eq!(row["current"]["published_at"], "2026-01-01T00:00:00Z");
+                assert_eq!(row["current"]["channel"], "beta");
+                assert_eq!(row["permitted"]["selection"], "RootVer2");
+                assert_eq!(row["permitted"]["version"], "Selected release");
+            } else {
+                assert!(
+                    text.contains("Current: 1.0 (modrinth:Root0001@RootVer1)"),
+                    "{text}"
+                );
+                assert!(
+                    text.contains("Selected: Selected release (modrinth:Root0001@RootVer2)"),
+                    "{text}"
+                );
+                assert_eq!(text.contains("CHANGE Renderer"), older, "{text}");
+                assert_eq!(text.contains("UPDATE Renderer"), !older, "{text}");
+                assert!(text.contains("Selected version URL:"), "{text}");
+                if older {
+                    assert!(
+                        text.contains("Version preference: Prefer stable releases (this command)"),
+                        "{text}"
+                    );
+                }
+            }
+            assert_eq!(crate::test_support::file_bytes(root.path()), before);
+        }
+    }
+    redirected_catalog_progress(&mut server, root.path(), &version).await;
+}
+
+// Exercise real HTTP catalog and closure work through the CLI adapter. The
+// recorder forwards plain progress to the actual provider; it is not a product
+// stdout/stderr receipt or a fabricated sequence of progress events.
+async fn redirected_catalog_progress(
+    server: &mut mockito::ServerGuard,
+    root: &Path,
+    first: &serde_json::Value,
+) {
+    let mut second = first.clone();
+    second["id"] = json!("RootVer4");
+    second["project_id"] = json!("Root0002");
+    second["files"][0]["filename"] = json!("second.jar");
+    for selector in ["second", "Root0002"] {
+        server.mock("GET", format!("/project/{selector}").as_str())
+            .with_body(json!({"id":"Root0002","slug":"second","title":"Second","project_type":"mod","loaders":["fabric"]}).to_string())
+            .create_async().await;
+    }
+    server
+        .mock("GET", "/version/RootVer4")
+        .with_body(second.to_string())
+        .create_async()
+        .await;
+    let endpoint = server.url();
+    let mut selected = options("second");
+    selected.version_id = Some("RootVer4".into());
+    add_with_catalog(
+        &session(root, false),
+        selected,
+        ProviderCatalog::for_loopback_tests(&endpoint, None),
+    )
+    .await
+    .unwrap();
+    server
+        .mock("GET", "/project/Root0001/version")
+        .match_query(mockito::Matcher::Any)
+        .with_body(json!([first]).to_string())
+        .create_async()
+        .await;
+    let exact = second.to_string();
+    server
+        .mock("GET", "/version/RootVer4")
+        .with_chunked_body(move |writer| {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            writer.write_all(exact.as_bytes())
+        })
+        .create_async()
+        .await;
+    let body = json!([second]).to_string();
+    let delayed = server
+        .mock("GET", "/project/Root0002/version")
+        .match_query(mockito::Matcher::Any)
+        .expect(3)
+        .with_chunked_body(move |writer| {
+            std::thread::sleep(std::time::Duration::from_millis(5300));
+            writer.write_all(body.as_bytes())
+        })
+        .create_async()
+        .await;
+    let before = crate::test_support::file_bytes(root);
+    for (quiet, deadline) in [(false, 300), (true, 300), (false, 1)] {
+        let host = session(root, false);
+        let mut config = host.config().app_config().clone();
+        config.net_timeout = deadline;
+        let (host, progress) = host
+            .with_config(MockConfigProvider::new(config))
+            .record_progress_messages();
+        let (host, reports) = host.record_status_messages();
+        let result = super::update::update_with_services(
+            &host,
+            crate::application::cli::UpdateArgs {
+                all: true,
+                json: true,
+                quiet,
+                ..Default::default()
+            },
+            dependencies::AdditionServices {
+                catalog: ProviderCatalog::for_loopback_tests(&endpoint, None),
+                transport: HttpAcquisition::for_loopback_tests(),
+                files: DirectFileLimits::default(),
+            },
+        )
+        .await;
+        assert_eq!(result.is_err(), deadline == 1);
+        let messages = progress.lock().unwrap();
+        if quiet {
+            assert!(messages.is_empty(), "{messages:?}");
+        } else {
+            assert!(
+                messages
+                    .iter()
+                    .any(|m| m.contains("Checking dependency ") && m.contains("of 2:")),
+                "{messages:?}"
+            );
+            if deadline != 1 {
+                assert!(
+                    messages
+                        .iter()
+                        .any(|m| m.contains("Checking dependency 2 of 2")),
+                    "{messages:?}"
+                );
+                assert!(
+                    messages
+                        .iter()
+                        .any(|m| m.contains("Checking dependency requirements")),
+                    "{messages:?}"
+                );
+            }
+            assert!(messages.len() <= 12, "Unbounded progress: {messages:?}");
+        }
+        let reports = reports.lock().unwrap();
+        let documents: Vec<serde_json::Value> = reports
+            .iter()
+            .filter_map(|m| serde_json::from_str(m).ok())
+            .collect();
+        assert_eq!(documents.len(), 1, "{reports:?}");
+        assert_eq!(documents[0]["discovery"]["complete"], deadline != 1);
+        assert_eq!(
+            documents[0]["discovery"]["dependencies"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(
+            !reports.iter().any(|m| m.starts_with("Checking dependency")),
+            "Progress entered report output"
+        );
+        assert_eq!(crate::test_support::file_bytes(root), before);
+    }
+    delayed.assert_async().await;
 }
 
 #[tokio::test]

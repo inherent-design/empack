@@ -186,6 +186,30 @@ async fn runtime_lease_blocks_updates_and_duplicate_launch_until_owned_retiremen
     })
     .await
     .unwrap();
+    // The lifetime lease protects this instance, not every instance using the
+    // host store. Another root can prepare and retire while this child runs.
+    let other = tempfile::tempdir().unwrap();
+    install(&engine, other.path()).await;
+    fs::write(other.path().join("game/launch-fixture"), b"wait").unwrap();
+    fs::write(other.path().join("game/launch-exit"), b"exit").unwrap();
+    let independent = prepare(&engine, other.path(), request()).await;
+    let granted = grant(&independent, true);
+    let mut independent = engine
+        .start(independent.authorize(granted).unwrap())
+        .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(15), independent.wait())
+        .await
+        .unwrap();
+    assert!(
+        matches!(&*result, OperationOutcome::Completed(ExecutionOutcome::Completed(
+        ExecutionReceipt::Launch(receipt))) if receipt.status.success()),
+        "a second root must launch while the first runtime remains active"
+    );
+    assert!(other.path().join("game/launch-started").exists());
+    assert!(!root.path().join("game/launch-exit").exists());
+    drop(result);
+    engine.release_completed(independent.id());
+    drop(independent);
     let recover = prepare(&engine, root.path(), AcknowledgeStoppedRuntime).await;
     let granted = grant(&recover, false);
     let mut recover = engine.start(recover.authorize(granted).unwrap()).unwrap();

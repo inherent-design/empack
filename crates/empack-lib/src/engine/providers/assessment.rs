@@ -184,6 +184,23 @@ impl ProviderCatalog {
                 releases: project.intent().release_policy(Some(key), policy),
             };
             let retained_budget = remaining.clone();
+            let held = intent.and_then(|intent| match &intent.selection {
+                DependencySelection::ProviderPin(pin) => Some(pin),
+                _ => None,
+            });
+            let mut tracked = Vec::with_capacity(2);
+            if let Some(pin) = current {
+                tracked.push(pin.clone());
+            }
+            if let Some(selection) = request.exact.get(key).or(held) {
+                let pin = ResolvedPin {
+                    project: identity.clone(),
+                    selection: selection.clone(),
+                };
+                if !tracked.contains(&pin) {
+                    tracked.push(pin);
+                }
+            }
             let observe = |records| {
                 progress(AssessmentProgress::Catalog {
                     key: key.as_str().into(),
@@ -199,10 +216,13 @@ impl ProviderCatalog {
                     limits.selection,
                     remaining,
                     Some(&observe),
-                    if selector.is_some() {
-                        super::compatible::CatalogScanMode::Choose
-                    } else {
-                        super::compatible::CatalogScanMode::Observe
+                    super::compatible::CatalogScanOptions {
+                        mode: if selector.is_some() {
+                            super::compatible::CatalogScanMode::Choose
+                        } else {
+                            super::compatible::CatalogScanMode::Observe
+                        },
+                        tracked: &tracked,
                     },
                 )
                 .await
@@ -211,6 +231,11 @@ impl ProviderCatalog {
                     budget = Some(remaining);
                     row.catalog_complete = true;
                     row.observed_records = Some(assessment.observed_records);
+                    if let Some(pin) = current
+                        && let Some(observed) = assessment.observation(pin)
+                    {
+                        row.current = Some(ObservedVersion::observation(observed));
+                    }
                     row.compatible_matches_release_policy =
                         assessment.compatible.as_ref().map(|candidate| {
                             assessment
@@ -265,10 +290,6 @@ impl ProviderCatalog {
                             budget = None;
                         }
                     }
-                    let held = intent.and_then(|intent| match &intent.selection {
-                        DependencySelection::ProviderPin(pin) => Some(pin),
-                        _ => None,
-                    });
                     let requested = request.exact.get(key);
                     let permitted = if let Some(pin) = requested.or(held) {
                         if requested.is_none() || requested == held {
@@ -283,14 +304,15 @@ impl ProviderCatalog {
                         assessment.permitted.as_ref().map(|value| value.pin.clone())
                     };
                     row.permitted = permitted.as_ref().map(|pin| {
-                        choices
-                            .iter()
-                            .find(|value| &value.pin == pin)
+                        assessment
+                            .observation(pin)
                             .or_else(|| {
-                                assessment
-                                    .permitted
-                                    .as_ref()
-                                    .filter(|value| &value.pin == pin)
+                                choices.iter().find(|value| &value.pin == pin).or_else(|| {
+                                    assessment
+                                        .permitted
+                                        .as_ref()
+                                        .filter(|value| &value.pin == pin)
+                                })
                             })
                             .map_or_else(
                                 || ObservedVersion::from_pin(pin),

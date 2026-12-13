@@ -50,9 +50,22 @@ def compare_inventory(inventory, classification):
     actual = {"python::" + row["id"]: row for row in inventory["tests"]}
     expected = {row["id"]: row for row in classification["tests"]}
     if (not actual or len(actual) != len(inventory["tests"])
-            or len(expected) != len(classification["tests"]) or actual.keys() != expected.keys()
+            or len(expected) != len(classification["tests"])
             or any(type(row["ignored"]) is not bool for row in actual.values())):
         raise ValueError("Python inventory differs from its unique classified identities")
+    if actual.keys() != expected.keys():
+        import json
+        def names(values):
+            ordered = sorted(values)
+            selected = [value[:512] for value in ordered[:20]]
+            suffix = f"; {len(ordered) - len(selected)} more in the inventory" if len(ordered) > 20 else ""
+            return json.dumps(selected, ensure_ascii=True) + suffix
+        raise ValueError(
+            "Python test classification does not match discovery. "
+            f"Unclassified: {names(actual.keys() - expected.keys())}. "
+            f"Not discovered: {names(expected.keys() - actual.keys())}. "
+            "Review the intended test identities and update their registry bindings before retrying."
+        )
     if any(not key.startswith("python::") or row["boundary"] not in {"U", "H", "N", "X"}
            for key, row in expected.items()):
         raise ValueError("Python helper tests cannot claim consumer or product qualification")
@@ -154,6 +167,15 @@ def outcomes(inventory, events):
     return tests, status
 
 
+def execution_observations(inventory, events):
+    """Validated raw observations, independent of registry or host admission."""
+    tests, status = outcomes(inventory, events)
+    return dict(discovered=len(inventory["tests"]),
+                started=sum(event["event"] == "start" for event in events),
+                completed=sum(event["event"] == "stop" for event in events),
+                status=status, tests=tests)
+
+
 def platform_outcomes(inventory, events, classification, platform):
     """Keep skipped rows visible; only explicit host applicability affects totals."""
     if platform not in PLATFORMS:
@@ -214,6 +236,9 @@ def inspect_python_evidence(path, revision, root=ROOT):
         inventory, inventory_digest = read_json(Path(path).parent / "inventory.json")
         events, events_digest = read_json(Path(path).parent / "events.json")
         classification = json.loads((Path(root) / BINDINGS).read_text(encoding="utf-8"))
+        if ("execution_observed" in record
+                and record["execution_observed"] != execution_observations(inventory, events)):
+            raise ValueError("Python execution observations differ from the retained lifecycle")
         compare_inventory(inventory, classification)
         if (record["inventory_sha256"] != inventory_digest or record["events_sha256"] != events_digest
                 or record["classification_sha256"] != sha256(Path(root) / BINDINGS)):

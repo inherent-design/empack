@@ -1,6 +1,6 @@
 # Engine API
 
-The engine exposes prepared, authorized operations and retained outcomes. Public clients cannot directly publish caller-constructed file changes.
+The engine exposes prepared, authorized operations and retained outcomes. Public clients submit typed requests rather than publishing caller-constructed file changes.
 
 ## Requests
 
@@ -20,7 +20,17 @@ The engine exposes prepared, authorized operations and retained outcomes. Public
 | Inspect / Recover            | Native root and operation identity                           | Read-only classification or approved finish/restore        |
 | Clean                        | Explicit owned storage category                              | Scoped retirement preserving active leases and recovery    |
 
-CLI normalization produces these requests. Launcher integration uses the instance requests; it never executes an alternate mutation path. Author `UpdateRequest` and `InstallInstanceRequest` do not share implicit version-selection policy. Instance installation, launcher hooks, repair, choice changes and rollback use explicit `InstanceAction` values. Subscription previews report the previously recorded channel floor separately from the candidate record; this fact grants no authentication or execution authority. Remote release selection requires the selected durable floor and checks it before and after acquisition. Signed local envelopes remain bound to the current enrollment and recorded offer. `LaunchInstanceRequest` selects a local executable; its optional server mode uses the completed release's typed entry point. `SubscriptionRequest` enrolls or replaces trusted keys and records authenticated channel observations. `StageReleaseRequest` stages verified signed release files locally. `CreateChannelRequest` verifies their hosted immutable inputs before creating the signed local channel file; neither request uploads files. `AcknowledgeStoppedRuntime` clears captured runtime recovery evidence only after the operator's explicit stopped-process assertion.
+CLI normalization produces these requests. Launcher integration uses the instance requests; it never executes an alternate mutation path.
+
+Author `UpdateRequest` and `InstallInstanceRequest` do not share implicit version-selection policy. Instance installation, launcher hooks, repair, choice changes and rollback use explicit `InstanceAction` values.
+
+Subscription previews report the previously recorded channel floor separately from the candidate record; this fact grants no authentication or execution authority. Remote release selection requires the selected durable floor and checks it before and after acquisition.
+
+Signed local envelopes remain bound to the current enrollment and recorded offer. `LaunchInstanceRequest` selects a local executable; its optional server mode uses the completed release's typed entry point.
+
+`SubscriptionRequest` enrolls or replaces trusted keys and records authenticated channel observations. `StageReleaseRequest` stages verified signed release files locally.
+
+`CreateChannelRequest` verifies their hosted immutable inputs before creating the signed local channel file; neither request uploads files. `AcknowledgeStoppedRuntime` clears captured runtime recovery evidence only after the operator's explicit stopped-process assertion.
 
 Read-only `ProviderCatalog::assess_updates` returns policy, compatibility and upstream observations with a separate joint closure result. It does not create an execution grant. Runtime migration uses `SyncRequest::Migration` and the ordinary preparation and publication lifecycle; see [assessment and migration](assessment.md).
 
@@ -65,9 +75,17 @@ Continuation retains the exact request, selected release/resolution, assertions,
 
 Instance previews and receipts carry `release_version` from the planner's effective release. `instance ensure` may keep an active release newer than its bootstrap input; hosts present the prepared selection rather than relabeling that input as the installed version.
 
-Instance preparation exposes missing logical file keys, exact SHA-256 addresses and byte counts in `InstancePreview.manual`. A provider can also discover restricted content during approved acquisition; `ExecutionInput.instance_requirements()` reports those obligations. Build obligations use `ExecutionInput.requirements()`. The single-consumer continuation retains verified inputs. `Engine::resume_instance_files` accepts explicit key-to-file associations, verifies the bytes and captured base, and produces a new plan requiring fresh approval. An empty or incomplete response remains `NeedsInput`; it does not silently retry a known restricted download or publish the available subset.
+Instance preparation exposes missing logical file keys, exact SHA-256 addresses and byte counts in `InstancePreview.manual`. A provider can also discover restricted content during approved acquisition; `ExecutionInput.instance_requirements()` reports those obligations.
 
-`Engine::suspend_instance` explicitly retains a pending recipe and verified content. `resume_saved_instance` reconstructs it against the current native root and returns a new preparation plus an opaque saved-record observation. Subscription envelopes are authenticated again against current enrollment and time. Library callers using external publisher trust must supply a fresh authenticated selection for the same release. `observe_pending_instance` can select stale or invalid records without decoding them; `discard_pending_instance` removes only the exact observed bytes. Successful activation and subsequent pending-record cleanup have separate outcomes.
+Build obligations use `ExecutionInput.requirements()`. The single-consumer continuation retains verified inputs.
+
+`Engine::resume_instance_files` accepts explicit key-to-file associations, verifies the bytes and captured base, and produces a new plan requiring fresh approval. An empty or incomplete response remains `NeedsInput`; it does not silently retry a known restricted download or publish the available subset.
+
+`Engine::suspend_instance` explicitly retains a pending recipe and verified content. `resume_saved_instance` reconstructs it against the current native root and returns a new preparation plus an opaque saved-record observation.
+
+Subscription envelopes are authenticated again against current enrollment and time. Library callers using external publisher trust must supply a fresh authenticated selection for the same release.
+
+`observe_pending_instance` can select stale or invalid records without decoding them; `discard_pending_instance` removes only the exact observed bytes. Successful activation and subsequent pending-record cleanup have separate outcomes.
 
 ## Outcomes and diagnostics
 
@@ -83,16 +101,38 @@ Instance preparation exposes missing logical file keys, exact SHA-256 addresses 
 
 Public diagnostics carry stable code, phase, affected logical object, expected and observed values, effect classification and recovery action. Internal contextual error chains remain available but cannot determine status by string matching. Secrets, authenticated URLs and credentials are redacted. Cache-only admission or storage failure does not fail otherwise valid authoritative work; cancellation, changed staged bytes and integrity failures still propagate.
 
-After terminal publication, `OperationHandle::terminal_details()` provides an immutable retained driver result and all joined-worker faults. The headline outcome variants stay compatible: an ordinary driver failure wins, otherwise a worker fault prevents success, with the last worker fault taking priority over a driver panic. Returned values and original causes remain accessible independently of that headline, including after registry eviction. A fault from an earlier explicit scope retirement cannot disappear during the supervisor's later close. Retained results keep their existing resource reservations until their last reader releases them; they provide no execution grant.
+After terminal publication, `OperationHandle::terminal_details()` provides an immutable retained driver result and all joined-worker faults. The headline outcome variants stay compatible: an ordinary driver failure wins, otherwise a worker fault prevents success, with the last worker fault taking priority over a driver panic.
 
-Diagnostics optionally add `runtime_failures`, an ordered list of safe `driver` or `retirement` phases and stable runtime codes. Empty lists are omitted, and old records without the field decode as empty. Human output derives from the same facts and excludes arbitrary panic payloads. The CLI preserves known receipts or original service errors when another worker fails, reports observed completed effects before its failure, and avoids saving a new continuation under that failed retirement. Such faults are general failures, including when cancellation also occurred. This does not turn a known completed publication into an unconfirmed publication or certify that an unrelated native process has stopped.
+Returned values and original causes remain accessible independently of that headline, including after registry eviction. A fault from an earlier explicit scope retirement cannot disappear during the supervisor's later close.
+
+Retained results keep their existing resource reservations until their last reader releases them; they provide no execution grant.
+
+Diagnostics optionally add `runtime_failures`, an ordered list of safe `driver` or `retirement` phases and stable runtime codes. Empty lists are omitted, and old records without the field decode as empty.
+
+Human output derives from the same facts and excludes arbitrary panic payloads. The CLI preserves known receipts or original service errors when another worker fails, reports observed completed effects before its failure, and avoids saving a new continuation under that failed retirement.
+
+Such faults are general failures, including when cancellation also occurred. This does not turn a known completed publication into an unconfirmed publication or certify that an unrelated native process has stopped.
 
 Initialization's completion count describes the publication's file changes, including writes and removals. It is not the number of files in the final project. The receipt's `changed_files` field and the preceding per-file plan keep their existing meanings.
 
 ## Host responsibilities
 
-The executable owns Tokio, Ctrl-C, process exit and terminal restoration. It creates the command session and shares its progress owner with logging before dispatch. The application's `execute_command` adapter validates configuration and creates a new session; `execute_invocation` dispatches through a caller-owned session. Sessions carry invocation paths, user configuration and narrow services. Independent embedded sessions must not inherit the first session's display or error configuration. Progress is bounded and lossy; completion is retained independently of subscribers. Workers report local reading, cache writes, server preparation/installer execution, archive creation and verification, instance staging, native publication, recovery and cache cleanup through the existing observation sink. A new phase replaces the previous download or checking message; these observations grant no execution authority and do not claim completion or invented totals. After all retained workers retire, terminal completion clears the work observation and permanently closes that operation's sink before notifying observers. Escaped callbacks cannot revive progress, including after registry release; the retained terminal result remains available independently. Progress is still a coalesced latest value, not an ordered event stream.
+The executable owns Tokio, Ctrl-C, process exit and terminal restoration. It creates the command session and shares its progress owner with logging before dispatch.
 
-`LaunchInstanceRequest` carries an absolute host-selected program and native arguments. `LaunchInstancePreview` identifies the completed release and executable. An exact-plan grant must separately permit `run_runtime`; allowing installers does not permit runtime launch. `LaunchInstanceReceipt` retains the process exit status. The engine owns process supervision and the instance lease independently of the caller's handle. Release and channel documents cannot construct launch requests.
+The application's `execute_command` adapter validates configuration and creates a new session; `execute_invocation` dispatches through a caller-owned session. Sessions carry invocation paths, user configuration and narrow services.
+
+Independent embedded sessions must not inherit the first session's display or error configuration. Progress is bounded and lossy; completion is retained independently of subscribers.
+
+Workers report local reading, cache writes, server preparation/installer execution, archive creation and verification, instance staging, native publication, recovery and cache cleanup through the existing observation sink. A new phase replaces the previous download or checking message; these observations grant no execution authority and do not claim completion or invented totals.
+
+After all retained workers retire, terminal completion clears the work observation and permanently closes that operation's sink before notifying observers. Escaped callbacks cannot revive progress, including after registry release; the retained terminal result remains available independently.
+
+Progress is still a coalesced latest value, not an ordered event stream.
+
+`LaunchInstanceRequest` carries an absolute host-selected program and native arguments. `LaunchInstancePreview` identifies the completed release and executable.
+
+An exact-plan grant must separately permit `run_runtime`; allowing installers does not permit runtime launch. `LaunchInstanceReceipt` retains the process exit status.
+
+The engine owns process supervision and the instance lease independently of the caller's handle. Release and channel documents cannot construct launch requests.
 
 Unconfirmed runtime retirement produces `runtime-recovery-required` in the execution phase with required recovery. It is distinct from uncertain file publication and ordinary cancellation. Hosts route it to stopped-process confirmation and `instance recover-runtime --acknowledge-stopped`; replaying a publication journal does not clear runtime ownership evidence.

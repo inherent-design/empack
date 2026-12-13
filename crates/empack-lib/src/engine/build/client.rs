@@ -479,8 +479,9 @@ fn verify_managed_commands(actual: &[u8], generated: &[u8]) -> Result<()> {
             let (key, value) = line.split_once('=').context("Invalid launcher setting")?;
             let key = key.trim_matches([' ', '\t']);
             ensure!(
-                !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
-                "Managed launcher keys require ASCII letters, digits or underscores with only space/tab padding"
+                key.split('\\').all(|part| !part.is_empty()
+                    && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')),
+                "Managed launcher key segments require ASCII letters, digits or underscores with only space/tab padding"
             );
             let value = value.trim_matches([' ', '\t']);
             let mut quoted = false;
@@ -498,6 +499,7 @@ fn verify_managed_commands(actual: &[u8], generated: &[u8]) -> Result<()> {
                 !quoted && !escaped,
                 "Managed launcher settings require balanced single-line values"
             );
+            let leaf = key.rsplit('\\').next().expect("validated nonempty key");
             if let Some(canonical) = [
                 "ConfigVersion",
                 "OverrideCommands",
@@ -505,7 +507,7 @@ fn verify_managed_commands(actual: &[u8], generated: &[u8]) -> Result<()> {
                 "WrapperCommand",
             ]
             .into_iter()
-            .find(|name| name.eq_ignore_ascii_case(key))
+            .find(|name| name.eq_ignore_ascii_case(leaf))
             {
                 ensure!(
                     general && key == canonical,
