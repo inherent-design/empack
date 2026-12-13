@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Observe synthetic JVM argument/path encoding; this is not consumer qualification."""
 import argparse
+import base64
 import ctypes
 import hashlib
 import json
@@ -17,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from verification.compiler import compiler_environment
 
-VALUES = ["ASCII", "caf\u00e9", "\u65e5\u672c\u8a9e", "\U0001f600", "", "value with spaces"]
+VALUES = ["ASCII", "caf\u00e9", "\u65e5\u672c\u8a9e", "\U0001f600", "", "value with spaces",
+          'quoted"value', "${HOME}", "--after-quote"]
 STDIN = b"stdin stays separate\n\x00\xff"
 
 
@@ -52,6 +54,9 @@ def observe(command, **kwargs):
         record.update(decode_native(result.stdout))
     except (ValueError, struct.error, UnicodeError):
         record["native_result"] = "No complete UTF-8 fixture record"
+        record["native_stdout_bytes"] = len(result.stdout)
+        record["native_stdout_base64"] = base64.b64encode(result.stdout[:8192]).decode("ascii")
+        record["native_stdout_truncated"] = len(result.stdout) > 8192
     for line in result.stderr.splitlines():
         if line.startswith(b"ENCODING_PROBE="):
             record["jvm"] = json.loads(line.removeprefix(b"ENCODING_PROBE="))
