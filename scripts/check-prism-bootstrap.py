@@ -82,7 +82,7 @@ def main():
         work = Path(temporary).resolve()
         build = work / "probe"
         build.mkdir()
-        probe, expansion_sha = builder.build_probe(source, build, qmake)
+        probe, expansion_sha, json_sha = builder.build_probe(source, build, qmake)
 
         def observe(mode, command, environment=None, runtime=None, cwd=None):
             argv = [str(probe), mode, str(command), json.dumps(environment or {})]
@@ -184,7 +184,8 @@ def main():
                   "jar_sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
                   "inputs": inputs, "bootstrap_version": bootstrap["version"],
                   "probe_sha256": hashlib.sha256(probe.read_bytes()).hexdigest(),
-                  "expansion_sha256": expansion_sha, "observations": observations,
+                  "expansion_sha256": expansion_sha, "json_helpers_sha256": json_sha,
+                  "observations": observations,
                   "graphical_launcher_tested": False, "game_startup_tested": False}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

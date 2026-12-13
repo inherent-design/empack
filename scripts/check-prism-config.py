@@ -37,6 +37,19 @@ def build_probe(source, work, qmake):
     expansion = launch[begin:end]
     (work / "expansion.cpp").write_text(
         "#include <QString>\n#include <QProcessEnvironment>\n" + expansion, encoding="utf-8")
+    # INIFile uses only these JSON conversions. Compile their exact upstream
+    # bodies rather than depending on linker-specific removal of unrelated
+    # Json.cpp filesystem helpers (which MSVC still requires to resolve).
+    json_source = (source / "launcher/Json.cpp").read_text(encoding="utf-8")
+    conversions = []
+    for signature in ("QString fromStringList(const QStringList& list)",
+                      "QString fromMap(const QVariantMap& map)"):
+        start = json_source.index(signature + "\n{")
+        end = json_source.index("\n}", start) + 2
+        conversions.append(json_source[start:end])
+    json_functions = "\n\n".join(conversions)
+    (work / "json-support.cpp").write_text(
+        '#include "Json.h"\nnamespace Json {\n' + json_functions + "\n}\n", encoding="utf-8")
     project = f"""QT = core network
 CONFIG += console c++20 release
 CONFIG -= app_bundle debug debug_and_release
@@ -44,7 +57,7 @@ DEFINES += QT_NO_DEBUG QT_WARN_DEPRECATED_UP_TO=0x060400 QT_DISABLE_DEPRECATED_U
 TEMPLATE = app
 TARGET = prism-config-probe
 INCLUDEPATH += {qpath(source / 'launcher')}
-SOURCES += {qpath(ROOT / 'scripts/consumer/prism-config-probe.cpp')} {qpath(source / 'launcher/settings/INIFile.cpp')} {qpath(source / 'launcher/Json.cpp')} {qpath(source / 'launcher/Commandline.cpp')} {qpath(work / 'expansion.cpp')}
+SOURCES += {qpath(ROOT / 'scripts/consumer/prism-config-probe.cpp')} {qpath(source / 'launcher/settings/INIFile.cpp')} {qpath(work / 'json-support.cpp')} {qpath(source / 'launcher/Commandline.cpp')} {qpath(work / 'expansion.cpp')}
 unix:QMAKE_CXXFLAGS += -ffunction-sections -fdata-sections
 macx:QMAKE_LFLAGS += -Wl,-dead_strip
 unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
@@ -57,7 +70,7 @@ unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
         if result.returncode:
             raise RuntimeError(result.stdout + result.stderr)
     executable = work / ("prism-config-probe.exe" if windows else "prism-config-probe")
-    return executable, hashlib.sha256(expansion.encode()).hexdigest()
+    return executable, hashlib.sha256(expansion.encode()).hexdigest(), hashlib.sha256(json_functions.encode()).hexdigest()
 
 
 def main():
@@ -82,7 +95,7 @@ def main():
     fixture_bytes = FIXTURES.read_bytes()
     with tempfile.TemporaryDirectory(prefix="empack-prism-parser-") as temporary:
         work = Path(temporary)
-        probe, _ = build_probe(source, work, qmake)
+        probe, _, _ = build_probe(source, work, qmake)
         environment = json.loads(checked(str(probe), "--environment"))
         require_supported_qt(environment["qt_runtime"])
         if environment["cplusplus"] < 202002:
