@@ -262,6 +262,56 @@ class CandidatePolicy(unittest.TestCase):
         self.assertTrue(release_variant_required(dict(id="unbound-automatic", test_ids=[]),
             dict(platform="windows"), set(), original))
 
+    def test_v0811_ci_scope_is_explicit_and_preserves_all_automated_requirements(self):
+        from verification.requirements import release_variant_required
+        self._hotfix_ci_scope()
+        key, release = "v0811_manual_scope", "0.8.11-beta"
+        scope = dict(approved_on="2026-12-13", reason="Synthetic explicit CI-only release approval",
+                     platforms=[], procedures=[])
+        self.document["gates"] = {key: scope}
+        result = self.evaluate(release)
+        self.assertEqual(result["status"], "PASS", "synthetic policy mechanics, not runtime evidence")
+        row = next(row for row in result["acceptance"]["requirements"] if row["id"] == "UX-001")
+        for case in row["cases"][1:]:
+            self.assertEqual((case["status"], case["release_status"]), ("NOT_RUN", "DEFERRED"))
+            self.assertFalse(case["required_for_release"])
+        self.assertEqual(len(result["deferred_environment_cases"]), len(declared_procedures()))
+        for other in ("0.8.10-beta.6", "0.8.11-beta.1", "0.8.12-beta", "0.9.0-beta"):
+            self.assertEqual(self.evaluate(other)["status"], "BLOCKED", other)
+        result.update(schema=1, kind="release-candidate-qualification", source_revision=REVISION,
+                      version=release, archive_evidence_sha256="b" * 64)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "candidate.json"
+            write_json(path, result)
+            check_qualification(path, sha256(path), REVISION, release, "b" * 64, document=self.document)
+            row["cases"][0].update(required_for_release=False, release_status="DEFERRED")
+            write_json(path, result)
+            with self.assertRaisesRegex(ValueError, "required observations"):
+                check_qualification(path, sha256(path), REVISION, release, "b" * 64, document=self.document)
+        failed = dict(source_revision=REVISION, kind="operator-acceptance",
+            test_id="acceptance::prism::reference-instance", boundary="C", platform="windows",
+            target="x86_64-pc-windows-msvc", features="default", status="FAIL",
+            receipt_sha256="d" * 64, artifact_sha256="f" * 64,
+            created_at="2026-12-13T20:21:04+00:00", operator=dict(id="synthetic", role="maintainer"),
+            environment=dict(), evidence_scope="Synthetic policy data", procedures_sha256="e" * 64)
+        observed = evaluate_requirements(self.document, self.classification, self.evidence,
+            REVISION, release, self.package_proofs, acceptance_evidence=[failed])
+        self.assertEqual(observed["status"], "FAIL", "supplied manual failures remain failures")
+        for field, value in [("platforms", ["macos"]), ("procedures", ["fixture::command"]),
+                             ("approved_on", "2026-12-12"), ("reason", "")]:
+            with self.subTest(field=field):
+                self.document["gates"][key] = dict(scope, **{field: value})
+                with self.assertRaisesRegex(ValueError, "manual scope"):
+                    self.evaluate(release)
+        self.document["gates"][key] = scope
+        self.assertTrue(release_variant_required(dict(id="unbound-automatic", test_ids=[]),
+            dict(platform="windows"), set(), scope))
+        self.evidence[0]["tests"][0]["status"] = "FAIL"
+        self.assertEqual(self.evaluate(release)["status"], "FAIL")
+        self.evidence = []
+        self.package_proofs = set()
+        self.assertEqual(self.evaluate(release)["status"], "BLOCKED")
+
     def _assert_manual_scope_requires_mac_consumers(self, release, key, approved, procedures=None,
                                                    excluded_procedure="acceptance::prism::bundled-instance"):
         # Synthetic gate mechanics, never a consumer execution record.

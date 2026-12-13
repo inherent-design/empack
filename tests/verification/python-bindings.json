@@ -23,6 +23,7 @@
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_preserves_deferred_results_and_requires_automation", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_keeps_failures_and_qualification_recheck", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_v0810_hotfix_ci_scope_refuses_expansion_and_unbound_case_exclusion", "boundary": "U", "requirements": ["UX-088"]},
+    {"id": "python::test_candidate_qualification.CandidatePolicy.test_v0811_ci_scope_is_explicit_and_preserves_all_automated_requirements", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_verification_runner.SuiteEvidence.test_server_compilation_preserves_graph_selection_and_private_driver_suites", "boundary": "U", "requirements": ["UX-080"]},
     {"id": "python::test_reporting.VerificationReports.test_compact_summary_preserves_gate_truth_under_github_limit", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_verification_runner.AttemptPolicy.test_rustdoc_execution_uses_private_application_state_with_existing_compiler_homes", "boundary": "H", "requirements": ["UX-088"]},
