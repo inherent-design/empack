@@ -2000,6 +2000,8 @@
     {"id": "python::test_java_policy.JavaPolicyRefresh.test_refresh_binds_each_profile_to_the_pinned_index", "boundary": "U", "requirements": ["UX-073"]},
     {"id": "python::test_java_policy.JavaPolicyRefresh.test_corrupt_or_ambiguous_profiles_do_not_produce_policy", "boundary": "U", "requirements": ["UX-073"]},
     {"id": "python::test_java_policy.JavaPolicyRefresh.test_history_and_sparse_support_do_not_invent_compatibility", "boundary": "U", "requirements": ["UX-073"]},
+    {"id": "python::test_java_policy.JavaPolicyRefresh.test_additive_snapshot_selects_only_the_exact_new_identity", "boundary": "U", "requirements": ["UX-073"]},
+    {"id": "python::test_java_policy.JavaPolicyRefresh.test_overlapping_snapshots_refuse_before_writing_either_file", "boundary": "U", "requirements": ["UX-073"]},
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_v084_environment_scope_preserves_unrun_observations_and_future_requirements", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_environment_scope_cannot_exclude_automated_or_unknown_cases", "boundary": "U", "requirements": ["UX-088"]},
     {"id": "python::test_candidate_qualification.CandidatePolicy.test_v085_manual_scope_requires_mac_consumers_without_erasing_other_observations", "boundary": "U", "requirements": ["UX-088"]},
