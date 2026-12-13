@@ -182,14 +182,19 @@ class ReleaseChannelContracts(unittest.TestCase):
         self.assertLess(build.index("scripts/release-artifacts.py build "), build.index("name: Retain compilation diagnostics"))
         self.assertLess(build.index("name: Retain compilation diagnostics"), build.index("name: Package archive"))
         gate = release.split("  archive-gate:", 1)[1].split("  consumer:", 1)[0]
-        pattern = gate.split("pattern: ", 1)[1].splitlines()[0].strip()
+        patterns = re.findall(r"^          pattern: (.+)$", gate, re.MULTILINE)
         diagnostic_name = diagnostics.split("name: ", 1)[1].splitlines()[0].strip()
+        expected = []
+        candidates = ["release-source-verification", "bootstrap-jar", "release-unrelated-report"]
         for target in ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
                        "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"):
             names = [prefix + target for prefix in ("release-build-", "release-test-")]
-            names.append(diagnostic_name.replace("${{ matrix.target }}", target))
-            self.assertEqual([name for name in names if fnmatch.fnmatchcase(name, pattern)], names[:2],
-                             "diagnostic uploads must not enter the strict archive-evidence input set")
+            expected.extend(names)
+            candidates.extend([*names, diagnostic_name.replace("${{ matrix.target }}", target)])
+        selected = [name for pattern in patterns for name in candidates
+                    if fnmatch.fnmatchcase(name, pattern)]
+        self.assertCountEqual(selected, expected,
+                              "download exactly five build and five execution artifacts, without source or diagnostic reports")
         for workflow in (release, pr):
             self.assertIn("tool: cross@0.2.5", workflow)
             self.assertIn("uses: ./.github/workflows/bootstrap.yml", workflow)
