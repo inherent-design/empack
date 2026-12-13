@@ -13,6 +13,11 @@ fn main() {
         args = bootstrap_arguments::receive(std::env::var_os("EMPACK_BOOTSTRAP_CONTROL").as_deref())
             .unwrap().into_iter().map(|s| s.into_string().unwrap()).collect();
     }
+    if args == ["--fixture-replay-arguments"] {
+        assert!(bootstrap_arguments::receive(std::env::var_os("EMPACK_BOOTSTRAP_CONTROL").as_deref()).is_err());
+        println!("argument replay refused");
+        return;
+    }
     if args == ["--version"] {
         println!(
             "empack {}",

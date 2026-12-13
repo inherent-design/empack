@@ -209,7 +209,7 @@ final class EngineProcess {
                     while (hello.size() < 128 && (value = input.read()) != -1 && value != '\n') {
                         hello.write(value);
                     }
-                    byte[] argumentHello = ("empack-bootstrap-arguments/1 " + nonce).getBytes(StandardCharsets.US_ASCII);
+                    byte[] argumentHello = ("empack-bootstrap-arguments/1 " + nonce.substring(0, 32)).getBytes(StandardCharsets.US_ASCII);
                     if (MessageDigest.isEqual(hello.toByteArray(), argumentHello)) {
                         synchronized (this) {
                             if (closed || arguments == null || argumentsClaimed) {
@@ -221,7 +221,7 @@ final class EngineProcess {
                         }
                         try {
                             DataOutputStream output = new DataOutputStream(candidate.getOutputStream());
-                            output.write("READY\n".getBytes(StandardCharsets.US_ASCII));
+                            output.write(("READY " + nonce.substring(32) + "\n").getBytes(StandardCharsets.US_ASCII));
                             output.writeInt(arguments.size());
                             for (String argument : arguments) {
                                 output.writeInt(argument.length());

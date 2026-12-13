@@ -182,6 +182,12 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(actual, values)
             self.assertEqual(result.stdout[offset:], b"separate input\x00\xff")
             self.assertEqual(result.stderr, b"fixture returned 7\n")
+            record.write_text(json.dumps(["transferred-engine", str(self.engine), "--fixture-replay-arguments"]), encoding="utf-8")
+            replay = subprocess.run([JAVA, "-cp", os.pathsep.join([str(JAR), str(ROOT / "target/test-classes")]),
+                                     "design.inherent.empack.bootstrap.FixtureMain", "arguments-file", str(record)],
+                                    input=b"", capture_output=True, timeout=20)
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            self.assertEqual(replay.stdout, b"argument replay refused\n")
 
     def test_invocation_file_rejects_invalid_inputs_without_delegation(self):
         document = {"schema": "empack-bootstrap-invocation/1", "engine_version": "0.8.5-beta",

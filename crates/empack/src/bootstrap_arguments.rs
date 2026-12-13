@@ -21,10 +21,12 @@ pub fn receive(descriptor: Option<&OsStr>) -> io::Result<Vec<OsString>> {
         TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(10))?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-    stream.write_all(format!("{PROTOCOL} {nonce}\n").as_bytes())?;
-    let mut ready = [0; 6];
+    // Independent halves authenticate both endpoints. Never disclose the
+    // server half to a port that may have been rebound after parent loss.
+    stream.write_all(format!("{PROTOCOL} {}\n", &nonce[..32]).as_bytes())?;
+    let mut ready = [0; 39];
     stream.read_exact(&mut ready)?;
-    if &ready != b"READY\n" {
+    if ready.as_slice() != format!("READY {}\n", &nonce[32..]).as_bytes() {
         return Err(invalid());
     }
     decode(&mut stream)
@@ -139,27 +141,69 @@ mod tests {
         }
     }
     #[test]
+    fn stale_parent_endpoint_cannot_choose_arguments_or_learn_the_server_secret() {
+        use std::net::TcpListener;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let descriptor = format!(
+            "{}:{}{}",
+            listener.local_addr().unwrap().port(),
+            "a".repeat(32),
+            "b".repeat(32)
+        );
+        let server = std::thread::spawn(move || {
+            let (mut peer, _) = listener.accept().unwrap();
+            peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut hello = Vec::new();
+            loop {
+                let mut byte = [0];
+                peer.read_exact(&mut byte).unwrap();
+                hello.push(byte[0]);
+                if byte[0] == b'\n' {
+                    break;
+                }
+            }
+            // A replacement endpoint can acknowledge a connection, but does not
+            // know the parent's independently random server half of the nonce.
+            peer.write_all(b"READY\n").unwrap();
+            let _ = peer.write_all(&frame(&["untrusted command"]));
+            hello
+        });
+        let result = receive(Some(OsStr::new(&descriptor)));
+        let hello = server.join().unwrap();
+        assert!(result.is_err(), "A replacement endpoint admitted arguments");
+        assert!(
+            !String::from_utf8(hello).unwrap().contains(&"b".repeat(32)),
+            "Client disclosed the server authentication secret"
+        );
+    }
+    #[test]
     fn native_argument_handshake_requires_acknowledgement_and_complete_frame() {
         use std::net::TcpListener;
+        let proof = format!("READY {}\n", "b".repeat(32)).into_bytes();
         for (ack, payload, success) in [
-            (b"READY\n", frame(&["quoted\"value", "--next"]), true),
-            (b"WRONG\n", frame(&["never"]), false),
-            (b"READY\n", vec![0, 0, 0, 1], false),
+            (proof.clone(), frame(&["quoted\"value", "--next"]), true),
+            (b"WRONG\n".to_vec(), frame(&["never"]), false),
+            (
+                format!("READY {}\n", "a".repeat(32)).into_bytes(),
+                frame(&["never"]),
+                false,
+            ),
+            (proof, vec![0, 0, 0, 1], false),
         ] {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             let descriptor = format!(
                 "{}:{}",
                 listener.local_addr().unwrap().port(),
-                "a".repeat(64)
+                "a".repeat(32) + &"b".repeat(32)
             );
             let server = std::thread::spawn(move || {
                 let (mut peer, _) = listener.accept().unwrap();
                 peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-                let expected = format!("{PROTOCOL} {}\n", "a".repeat(64));
+                let expected = format!("{PROTOCOL} {}\n", "a".repeat(32));
                 let mut hello = vec![0; expected.len()];
                 peer.read_exact(&mut hello).unwrap();
                 assert_eq!(hello, expected.as_bytes());
-                peer.write_all(ack).unwrap();
+                peer.write_all(&ack).unwrap();
                 let _ = peer.write_all(&payload);
             });
             let result = receive(Some(OsStr::new(&descriptor)));
