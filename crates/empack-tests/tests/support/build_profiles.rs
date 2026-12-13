@@ -231,7 +231,7 @@ fn assert_inventory(
             );
         }
         (
-            "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../.empack-tools/empack-bootstrap.jar\" --invocation-file \"../.empack-tools/prepare.json\"".to_owned(),
+            "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../.empack-tools/empack-bootstrap.jar\" --invocation-file \"../.empack-tools/prepare.json\" --repair-prism-wrapper".to_owned(),
             "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../.empack-tools/empack-bootstrap.jar\" --invocation-file \"../.empack-tools/launch.json\" --".to_owned(),
         )
     } else {

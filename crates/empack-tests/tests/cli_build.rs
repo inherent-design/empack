@@ -132,7 +132,7 @@ fn cli_fabric_prism_tar_gz_preserves_exact_components_and_managed_commands() {
         "arguments":["--workdir", ".", "--yes", "instance", "launch", "--java-runtime", "--"], "append_arguments":true})
     );
     let bootstrap = "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../.empack-tools/empack-bootstrap.jar\" --invocation-file";
-    let prepare = format!("{bootstrap} \"../.empack-tools/prepare.json\"");
+    let prepare = format!("{bootstrap} \"../.empack-tools/prepare.json\" --repair-prism-wrapper");
     let wrapper = format!("{bootstrap} \"../.empack-tools/launch.json\" --");
     let configuration = std::str::from_utf8(bytes("instance.cfg")).unwrap();
     for setting in [

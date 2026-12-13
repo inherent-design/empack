@@ -110,7 +110,7 @@ impl ImportFixture {
         assert!(!self.target.exists());
         assert!(
             String::from_utf8_lossy(&output.stdout)
-                .contains(&format!("Directory: {:?}", self.target)),
+                .contains(&format!("Directory: {}", self.target.display())),
             "{output:?}"
         );
         let guidance = format!(
