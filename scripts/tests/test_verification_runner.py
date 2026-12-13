@@ -25,12 +25,15 @@ class SuiteEvidence(unittest.TestCase):
                     self.assertEqual(command[command.index("-E") + 1], suite.filter)
                     self.assertTrue(all(value in command for value in features))
                     self.assertNotIn("--workspace", command)
+                    self.assertEqual("--lib" in command, name == "cli")
                 for name in ("candidate-native", "deterministic", "native-remount"):
                     self.assertIn("--workspace", nextest_command(action, SUITES[name], "fixture.toml", graph))
         for suite in (Suite(integration_only=True),
                       Suite(("live_server_cli",), excluded_binaries=("other",), integration_only=True)):
             with self.assertRaisesRegex(ValueError, "explicit test binaries"):
                 nextest_command("list", suite, "fixture.toml", "all")
+        with self.assertRaisesRegex(ValueError, "explicit integration selection"):
+            nextest_command("list", Suite(library_drivers=True), "fixture.toml", "all")
 
     def inventory(self, ignored=False):
         return {"test-count": 1, "rust-suites": {"pkg::cli": {

@@ -16,6 +16,7 @@ class Suite:
     required_env: tuple[str, ...] = ()
     optional_env: tuple[str, ...] = ()
     integration_only: bool = False
+    library_drivers: bool = False
 
     def inapplicable_reason(self, target):
         if self.unix_only and target == "x86_64-pc-windows-msvc":
@@ -46,9 +47,9 @@ SUITES = {
     "deterministic": Suite(),
     # CLI execution is already retained by the archive and auxiliary producers.
     "candidate-native": Suite(excluded_binaries=CLI),
-    # Archive checks execute this exact integration selection, not workspace
-    # unit-test images. Keep full workspace compilation in native suites.
-    "cli": Suite(CLI, integration_only=True),
+    # Keep the exact CLI integration selection and its private library drivers.
+    # Full workspace compilation remains in the native suites.
+    "cli": Suite(CLI, integration_only=True, library_drivers=True),
     "native-remount": Suite(("journey_publisher", "journey_pending_import", "journey_pending_instance", "journey_pending", "journey_recovery", "empack_tests"),
                             ignored=True, macos_only=True, timeout=600, cases=(
                                 "journey_signed_channels_survive_native_remount",
@@ -109,12 +110,16 @@ def nextest_command(action, suite, config, test_features):
     if suite.integration_only:
         if not suite.binaries or suite.excluded_binaries:
             raise ValueError("Integration-only compilation needs explicit test binaries")
-        # Selecting empack-lib preserves its workspace feature activation, even
-        # though only integration targets are compiled. Private crash-driver
-        # suites retain workspace discovery, including the library test binary.
+        # Selecting empack-lib preserves workspace feature activation. CLI
+        # crash/recovery fixtures also need its compiler-discovered unit image,
+        # even though that image's tests are outside the selected CLI filter.
         compilation = ["-p", "empack-tests", "-p", "empack-lib"]
+        if suite.library_drivers:
+            compilation.append("--lib")
         for binary in suite.binaries:
             compilation += ["--test", binary]
+    elif suite.library_drivers:
+        raise ValueError("Library drivers need an explicit integration selection")
     command = ["cargo", "nextest", action, "--config-file", str(config),
                "--user-config-file", "none", "--profile", "verification",
                "--locked", *compilation, *TEST_FEATURES[test_features],

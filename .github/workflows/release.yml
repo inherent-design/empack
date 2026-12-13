@@ -167,10 +167,12 @@ jobs:
     name: Execute archive ${{ matrix.target }}
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Retained Intel evidence: ~20 minutes discovery + ~23 minutes execution.
+    # Leave time for setup and final admission; individual test bounds stay fixed.
+    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 60 || 45 }}
     env:
       # Compile the fixed integration targets within hosted-runner capacity.
-      # This does not change Rust flags, test selection, retries, or deadlines.
+      # This does not change Rust flags, test selection, or retries.
       CARGO_BUILD_JOBS: 2
     strategy:
       fail-fast: false
