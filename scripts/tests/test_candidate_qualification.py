@@ -265,7 +265,7 @@ class CandidatePolicy(unittest.TestCase):
     def test_v0811_ci_scope_is_explicit_and_preserves_all_automated_requirements(self):
         from verification.requirements import release_variant_required
         self._hotfix_ci_scope()
-        key, release = "v0811_manual_scope", "0.8.11-beta"
+        key, release = "v0811_manual_scope", "0.8.11-beta.1"
         scope = dict(approved_on="2026-12-13", reason="Synthetic explicit CI-only release approval",
                      platforms=[], procedures=[])
         self.document["gates"] = {key: scope}
@@ -276,7 +276,7 @@ class CandidatePolicy(unittest.TestCase):
             self.assertEqual((case["status"], case["release_status"]), ("NOT_RUN", "DEFERRED"))
             self.assertFalse(case["required_for_release"])
         self.assertEqual(len(result["deferred_environment_cases"]), len(declared_procedures()))
-        for other in ("0.8.10-beta.6", "0.8.11-beta.1", "0.8.12-beta", "0.9.0-beta"):
+        for other in ("0.8.10-beta.6", "0.8.11-beta", "0.8.11-beta.0", "0.8.11-beta.2", "0.8.12-beta", "0.9.0-beta"):
             self.assertEqual(self.evaluate(other)["status"], "BLOCKED", other)
         result.update(schema=1, kind="release-candidate-qualification", source_revision=REVISION,
                       version=release, archive_evidence_sha256="b" * 64)

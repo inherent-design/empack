@@ -132,7 +132,7 @@
     },
     "v0811_manual_scope": {
       "approved_on": "2026-12-13",
-      "reason": "Maintainer explicitly selected CI/CD-only acceptance for v0.8.11-beta and deferred manual checks. Every automated native, JVM, archive, platform, specification, tooling, and consumer-boundary gate remains required. Deferred manual observations remain NOT_RUN, and supplied failures still block qualification.",
+      "reason": "Maintainer explicitly selected CI/CD-only acceptance for 0.8.11, corrected the first candidate to v0.8.11-beta.1, and deferred manual checks. Every automated native, JVM, archive, platform, specification, tooling, and consumer-boundary gate remains required. Deferred manual observations remain NOT_RUN, and supplied failures still block qualification.",
       "platforms": [],
       "procedures": []
     },
@@ -18123,7 +18123,7 @@
           ],
           "assertions": [
             "Maintainer-approved v0.8.4 operator deferrals retain unrun observations and do not alter later release scope",
-            "Explicit v0.8.11-beta CI/CD-only approval defers manual checks while retaining NOT_RUN observations, supplied failures, every automated obligation, and qualification rechecks; it does not extend to adjacent releases.",
+            "Explicit v0.8.11-beta.1 CI/CD-only approval defers manual checks while retaining NOT_RUN observations, supplied failures, every automated obligation, and qualification rechecks; bare beta, beta.0, and adjacent candidates receive no approval.",
             "Automated and unknown cases cannot be excluded through environment deferrals",
             "Separately approved v0.8.5, v0.8.6 and v0.8.7 manual scopes each require Mac managed Prism/server observations for both products; missing records block, supplied failures remain failures, and the scope never rolls forward",
             "The separately approved v0.8.8 scope requires Mac managed and standalone server console/GUI observations for both products; automated variants stay required, missing records block, supplied failures remain failures, and the scope never rolls forward",

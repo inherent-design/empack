@@ -16,6 +16,14 @@ def release_version(value):
     return value
 
 
+def publication_version(value):
+    """Keep historical version admission separate from new beta publication."""
+    value = release_version(value)
+    if re.search(r"-beta(?:\.0)?$", value):
+        raise ValueError("New beta releases must start at beta.1 and use a positive sequence number")
+    return value
+
+
 def stamped_sources(root, version, *, source=None):
     version = release_version(version)
     manifest = (root / "Cargo.toml").read_text(encoding="utf-8") if source is None else source["Cargo.toml"]

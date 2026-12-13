@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from verification.evidence import write_json
-from verification.release_inputs import prepare, release_version, stamped_sources
+from verification.release_inputs import prepare, publication_version, release_version, stamped_sources
 
 
 def main():
@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    record = prepare(Path.cwd(), args.version)
+    record = prepare(Path.cwd(), publication_version(args.version))
     write_json(args.output, record)
     print(json.dumps(record, indent=2))
 

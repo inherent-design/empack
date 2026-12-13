@@ -29,7 +29,7 @@ The separately approved v0.8.9 and v0.8.10 scopes select all eight launcher/impo
 
 The Windows bootstrap hotfix candidates v0.8.10-beta.1 through v0.8.10-beta.6 have a separate CI/CD-only approval, deferring all manual checks. Automated Windows command-parsing and Java/native execution must still cover Microsoft Java 21.0.3, and every other automated release gate remains mandatory.
 
-The separately approved v0.8.11-beta scope uses CI/CD-only acceptance and defers all manual checks. Every automated native, JVM, archive, platform, specification, tooling, and consumer-boundary gate remains required.
+The approved v0.8.11-beta.1 scope uses CI/CD-only acceptance and defers all manual checks. Every automated native, JVM, archive, platform, specification, tooling, and consumer-boundary gate remains required.
 
 A deferral keeps an unperformed observation `NOT_RUN`; supplied failures still block qualification. Later releases use their registered scope and cannot inherit these approvals by proximity.
 

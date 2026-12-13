@@ -4,6 +4,8 @@ Release the reviewed source through [the release workflow](../.github/workflows/
 
 Use [Verification](testing.md) for local suites and CI selection, and [consumer acceptance](verification-acceptance.md) for actual application checks, the hosted evidence handoff and completed-release cleanup.
 
+Start each new beta sequence at `vX.Y.Z-beta.1`, then increment the final number for subsequent candidates. Bare `-beta` and `-beta.0` names are rejected for new publication; historical archive identities remain readable.
+
 ## Consumer and release evidence
 
 Inspect exported manifests and archives independently, then test the actual supported consumer. Prism ZIP imports, Modrinth and CurseForge format acceptance, server startup and native instance updates are separate gates. Do not assume a TAR/7z tree is importable wherever a ZIP is accepted.

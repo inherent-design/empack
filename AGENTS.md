@@ -22,6 +22,8 @@ Keep native goal definition/state and Moment incident state distinct. Reading, s
 
 Use [checks for the affected behavior](docs/testing.md#choose-the-checks-for-your-change) and the existing verification registry. Preserve program assertions, useful automation, and required admission checks when consolidating review prose.
 
+Before creating or pushing a release tag, follow [Release verification](docs/releasing.md), including its candidate-naming rule and the reviewed workspace release target.
+
 ## Documentation and interface copy
 
 Follow [Writing and information ownership](docs/writing.md). Stay in the pack author's, recipient's, or developer's context until a paragraph or heading makes the transition clear.

@@ -73,6 +73,10 @@ class ReleaseChannelContracts(unittest.TestCase):
         pr = (root / '.github/workflows/pr-ci.yml').read_text()
         source = release.split('  source:', 1)[1].split('  bootstrap:', 1)[0]
         self.assertIn('actions: read', source)
+        self.assertIn('github.event.deleted != true', source)
+        self.assertIn('publication_version', source)
+        self.assertLess(source.index('publication_version'),
+                        source.index('scripts/ci-verification.py release-source'))
         self.assertIn('scripts/ci-verification.py release-source', source)
         self.assertIn('needs: source', release.split('  bootstrap:', 1)[1].split('  build:', 1)[0])
         publication = release.split('  release:', 1)[1]

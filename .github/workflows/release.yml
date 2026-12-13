@@ -25,6 +25,7 @@ env:
 jobs:
   source:
     name: Verify release source
+    if: ${{ github.event.deleted != true }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -34,6 +35,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Validate publication version
+        run: |
+          PYTHONPATH=scripts python3 - <<'PYTHON'
+          import os
+          from verification.release_inputs import publication_version
+          publication_version(os.environ["RELEASE_VERSION"].removeprefix("v"))
+          PYTHON
       - name: Require successful Main verification for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}

@@ -181,6 +181,19 @@ checksum = "unchanged"
     def test_supported_release_suffixes_are_explicit(self):
         for suffix in ("", "-alpha", "-beta", "-rc", "-alpha.0", "-beta.12", "-rc.1"):
             self.assertEqual(release.release_version("0.8.4" + suffix), "0.8.4" + suffix)
+        # Historical identities remain readable; newly published betas start at 1.
+        before = {name: (self.root / name).read_bytes() for name in ("Cargo.toml", "Cargo.lock")}
+        output = self.root / "publication.json"
+        for version in ("0.8.11-beta", "0.8.11-beta.0"):
+            result = subprocess.run([sys.executable, str(SCRIPTS / "prepare-release.py"),
+                "--version", version, "--output", str(output)], cwd=self.root,
+                capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("beta.1", result.stderr)
+            self.assertFalse(output.exists())
+            self.assertEqual(before, {name: (self.root / name).read_bytes() for name in before})
+        for version in ("0.8.11", "0.8.11-beta.1", "0.8.11-beta.12"):
+            self.assertEqual(release.publication_version(version), version)
 
 
 if __name__ == "__main__":
