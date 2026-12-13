@@ -168,6 +168,10 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      # Compile the fixed integration targets within hosted-runner capacity.
+      # This does not change Rust flags, test selection, retries, or deadlines.
+      CARGO_BUILD_JOBS: 2
     strategy:
       fail-fast: false
       matrix:
@@ -199,6 +203,14 @@ jobs:
         with:
           name: release-build-${{ matrix.target }}
           path: .git/release-build
+      - name: Record Linux archive runner capacity
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          getconf _NPROCESSORS_ONLN
+          free -m
+          df -m .
+          if [ -r /sys/fs/cgroup/memory.events ]; then cat /sys/fs/cgroup/memory.events; fi
       - name: Run fixed CLI journeys against the extracted final archive
         shell: bash
         env:

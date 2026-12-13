@@ -46,7 +46,9 @@ SUITES = {
     "deterministic": Suite(),
     # CLI execution is already retained by the archive and auxiliary producers.
     "candidate-native": Suite(excluded_binaries=CLI),
-    "cli": Suite(CLI),
+    # Archive checks execute this exact integration selection, not workspace
+    # unit-test images. Keep full workspace compilation in native suites.
+    "cli": Suite(CLI, integration_only=True),
     "native-remount": Suite(("journey_publisher", "journey_pending_import", "journey_pending_instance", "journey_pending", "journey_recovery", "empack_tests"),
                             ignored=True, macos_only=True, timeout=600, cases=(
                                 "journey_signed_channels_survive_native_remount",

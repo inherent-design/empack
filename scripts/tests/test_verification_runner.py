@@ -12,16 +12,20 @@ from verification.process import redact, run
 
 class SuiteEvidence(unittest.TestCase):
     def test_server_compilation_preserves_graph_selection_and_private_driver_suites(self):
-        from verification.suites import SUITES, TEST_FEATURES, Suite, nextest_command
+        from verification.suites import CLI, SUITES, TEST_FEATURES, Suite, nextest_command
         for graph, features in TEST_FEATURES.items():
             for action in ("list", "run"):
-                command = nextest_command(action, SUITES["server-cli"], "fixture.toml", graph)
-                packages = [command[i + 1] for i, value in enumerate(command) if value == "-p"]
-                targets = [command[i + 1] for i, value in enumerate(command) if value == "--test"]
-                self.assertEqual(packages, ["empack-tests", "empack-lib"])
-                self.assertEqual(targets, ["live_server_cli"])
-                self.assertTrue(all(value in command for value in features))
-                for name in ("cli", "candidate-native", "deterministic", "native-remount"):
+                for name, expected_targets in (("server-cli", ["live_server_cli"]), ("cli", list(CLI))):
+                    suite = SUITES[name]
+                    command = nextest_command(action, suite, "fixture.toml", graph)
+                    packages = [command[i + 1] for i, value in enumerate(command) if value == "-p"]
+                    targets = [command[i + 1] for i, value in enumerate(command) if value == "--test"]
+                    self.assertEqual(packages, ["empack-tests", "empack-lib"])
+                    self.assertEqual(targets, expected_targets)
+                    self.assertEqual(command[command.index("-E") + 1], suite.filter)
+                    self.assertTrue(all(value in command for value in features))
+                    self.assertNotIn("--workspace", command)
+                for name in ("candidate-native", "deterministic", "native-remount"):
                     self.assertIn("--workspace", nextest_command(action, SUITES[name], "fixture.toml", graph))
         for suite in (Suite(integration_only=True),
                       Suite(("live_server_cli",), excluded_binaries=("other",), integration_only=True)):

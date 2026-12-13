@@ -197,7 +197,8 @@ class CandidatePolicy(unittest.TestCase):
         result = self.evaluate("0.8.10-beta.3")
         self.assertEqual(self.evaluate("0.8.10-beta.1")["status"], "PASS")
         self.assertEqual(self.evaluate("0.8.10-beta.2")["status"], "PASS")
-        self.assertEqual(self.evaluate("0.8.10-beta.4")["status"], "BLOCKED")
+        self.assertEqual(self.evaluate("0.8.10-beta.4")["status"], "PASS")
+        self.assertEqual(self.evaluate("0.8.10-beta.5")["status"], "BLOCKED")
         self.assertEqual(result["status"], "PASS", "synthetic gate mechanics, never runtime evidence")
         row = next(row for row in result["acceptance"]["requirements"] if row["id"] == "UX-001")
         for case in row["cases"][1:]:
@@ -209,9 +210,11 @@ class CandidatePolicy(unittest.TestCase):
         self.assertEqual(self.evaluate("0.8.11-beta")["status"], "BLOCKED")
         self.evidence[0]["tests"][0]["status"] = "FAIL"
         self.assertEqual(self.evaluate("0.8.10-beta.3")["status"], "FAIL")
+        self.assertEqual(self.evaluate("0.8.10-beta.4")["status"], "FAIL")
         self.evidence = []
         self.package_proofs = set()
         self.assertEqual(self.evaluate("0.8.10-beta.3")["status"], "BLOCKED")
+        self.assertEqual(self.evaluate("0.8.10-beta.4")["status"], "BLOCKED")
 
     def test_v0810_hotfix_ci_scope_keeps_failures_and_qualification_recheck(self):
         self._hotfix_ci_scope()
