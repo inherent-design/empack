@@ -131,6 +131,9 @@ def main():
         preparation += " --repair-prism-wrapper"
         configuration = configuration.replace("PreLaunchCommand=unchanged", "PreLaunchCommand=" + json.dumps(preparation))
         config.write_text(configuration, encoding="utf-8")
+        # Launcher settings are commonly saved between import and preparation.
+        # Exercise the actual upstream QSettings writer, not just our exporter.
+        checked([str(probe), "--resave", str(config)])
         environment = {"INST_JAVA": str(java), "EMPACK_FIXTURE_VERSION": "0.8.5-beta"}
         preparation_record = dict(invocation, arguments=["--workdir", ".", "--yes", "instance", "ensure",
             ".minecraft/.empack-consumer/release.json", "--sha256", "0" * 64, "--layout", "prism", "--side", "client"],
@@ -162,6 +165,7 @@ def main():
                    'quoted"value', "${HOME}", "--credential-fixture"]
         for attempt in range(2):
             result = observe("--run", config, environment, dynamic, game)
+            assert result["resolved"], result  # LauncherPartLaunch refuses an unresolved executable before starting it.
             assert result["started"] and result["normal_exit"] and result["exit_code"] == 7, result
             assert decode_arguments(base64.b64decode(result["stdout"])) == invocation["arguments"][1:] + dynamic, result
             assert b"fixture returned 7" in base64.b64decode(result["stderr"]), result

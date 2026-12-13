@@ -155,7 +155,7 @@ jobs:
         if: runner.os == 'Windows'
       - uses: jurplel/install-qt-action@v4
         with:
-          version: "6.8.3"
+          version: ${{ runner.os == 'macOS' && '6.12.1' || '6.8.3' }}
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || 'clang_64' }}
           cache: true
       - name: Observe native and JVM encoding without changing runner locale

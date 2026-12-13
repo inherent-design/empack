@@ -14,12 +14,12 @@ public final class FixtureMain {
             String document = new String(Files.readAllBytes(Paths.get(args[1])), StandardCharsets.UTF_8);
             main(new com.google.gson.Gson().fromJson(document, String[].class));
         } else if (args[0].equals("prism-wrapper-command")) {
-            System.out.println(PrismWrapper.command(args[1]));
+            value(PrismWrapper.command(args[1]));
         } else if (args[0].equals("prism-wrapper-repair")) {
-            System.out.println(PrismWrapper.repair(Paths.get(args[1]), args[2], Boolean.parseBoolean(args[3])));
+            value(Boolean.toString(PrismWrapper.repair(Paths.get(args[1]), args[2], Boolean.parseBoolean(args[3]))));
         } else if (args[0].equals("prism-wrapper-cancelled")) {
             Thread.currentThread().interrupt();
-            System.out.println(PrismWrapper.repair(Paths.get(args[1]), args[2], true));
+            value(Boolean.toString(PrismWrapper.repair(Paths.get(args[1]), args[2], true)));
         } else if (args[0].equals("filesystem-diagnostic")) {
             System.out.println(Main.diagnostic(new java.nio.file.FileAlreadyExistsException("source", "destination", null)));
         } else if (args[0].equals("captured-invocation")) {
@@ -87,5 +87,12 @@ public final class FixtureMain {
         } else {
             throw new IllegalArgumentException("Unknown bootstrap fixture mode");
         }
+    }
+
+    private static void value(String text) throws java.io.IOException {
+        // This nonshipping fixture is a UTF-8/LF byte protocol, independent of
+        // the observed Windows console charset and platform line separator.
+        System.out.write((text + "\n").getBytes(StandardCharsets.UTF_8));
+        System.out.flush();
     }
 }

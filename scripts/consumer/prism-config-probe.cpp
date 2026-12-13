@@ -17,6 +17,13 @@ QString expandVariables(const QString&, QProcessEnvironment);
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    if (app.arguments().at(1) == "--resave") {
+        INIFile ini;
+        const auto path = app.arguments().at(2);
+        if (!ini.loadFile(path) || !ini.saveFile(path)) return 2;
+        QTextStream(stdout) << "saved\n";
+        return 0;
+    }
     if (app.arguments().at(1) == "--command" || app.arguments().at(1) == "--run"
             || app.arguments().at(1) == "--prepare") {
         const bool prepare = app.arguments().at(1) == "--prepare";
