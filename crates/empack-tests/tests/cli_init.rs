@@ -365,3 +365,68 @@ fn cli_init_vanilla_binds_minecraft_without_loader() {
         );
     }
 }
+
+#[test]
+fn cli_init_java_profiles_preserve_existing_lock_provenance() {
+    use serde_json::json;
+    use std::fs;
+    let legacy = "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d";
+    let added = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f";
+    for (game, major, source, other_source) in
+        [("1.21.1", 21, legacy, added), ("26.4", 25, added, legacy)]
+    {
+        let project = TestProject::new();
+        offline_command(project.dir())
+            .args([
+                "init",
+                "--yes",
+                "--modloader",
+                "none",
+                "--mc-version",
+                game,
+                "pack",
+            ])
+            .assert()
+            .success();
+        let pack = project.dir().join("pack");
+        let path = pack.join("empack.lock");
+        let emitted: serde_json::Value =
+            serde_saphyr::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let mut recorded = emitted.clone();
+        recorded["java-policy"]["metadata-revision"] = json!(source);
+        fs::write(&path, serde_saphyr::to_string(&recorded).unwrap()).unwrap();
+        let before = snapshot(project.dir());
+        let output = offline_command(&pack)
+            .args(["check", "--documents", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{game} recorded profile must remain readable: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(snapshot(project.dir()), before);
+        assert_eq!(emitted["java-policy"]["metadata-revision"], json!(source));
+        assert_eq!(emitted["java-policy"]["supported"], json!([major]));
+
+        let mut wrong_source = recorded.clone();
+        wrong_source["java-policy"]["metadata-revision"] = json!(other_source);
+        let mut unknown_source = recorded.clone();
+        unknown_source["java-policy"]["metadata-revision"] = json!("0".repeat(40));
+        let mut wrong_id = recorded.clone();
+        wrong_id["java-policy"]["id"] = json!("unrecognized-policy");
+        let mut broadened = recorded.clone();
+        broadened["java-policy"]["supported"] = json!([major, major + 1]);
+        for invalid in [wrong_source, unknown_source, wrong_id, broadened] {
+            fs::write(&path, serde_saphyr::to_string(&invalid).unwrap()).unwrap();
+            let before = snapshot(project.dir());
+            let output = offline_command(&pack)
+                .args(["check", "--documents", "--json"])
+                .output()
+                .unwrap();
+            assert!(!output.status.success(), "{game}: {invalid}");
+            assert_eq!(snapshot(project.dir()), before);
+        }
+    }
+}

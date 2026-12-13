@@ -317,7 +317,7 @@ pub(super) fn encode(lock: &ResolutionLock) -> Value {
 
 fn java_policy_value(game: &str) -> Value {
     let policy = empack_core::java::JavaPolicy::for_game(game);
-    json!({"id":empack_core::java::POLICY_ID,"metadata-revision":empack_core::java::METADATA_REVISION,
+    json!({"id":empack_core::java::POLICY_ID,"metadata-revision":empack_core::java::metadata_revision_for_game(game),
         "historical-minimum":policy.historical_minimum(),"required-minimum":policy.required_minimum(),
         "supported":policy.supported(),"recommended":policy.recommended()})
 }

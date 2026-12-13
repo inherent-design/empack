@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 import urllib.request
 
-REVISION = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f"
+REVISION = "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d"
+MC_26_4_REVISION = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f"
 SNAPSHOTS = {"21w18a", "21w19a", "1.18-pre1", "1.18-pre2", "24w13a",
              "24w14potato", "24w14a", "26.1-snapshot-1", "26.4-snapshot-8"}
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,17 +37,20 @@ def historical_minimum(version, majors):
     return min(majors)
 
 
-def generate(revision):
+def generate(revision, *, identities=None):
     if len(revision) != 40 or any(c not in "0123456789abcdef" for c in revision):
         raise ValueError("Use an exact metadata commit")
+    if identities is not None and not identities:
+        raise ValueError("Exact Java profile selection must not be empty")
     base = f"https://raw.githubusercontent.com/PrismLauncher/meta-launcher/{revision}/net.minecraft/"
     index_bytes = receive(base + "index.json")
     index = json.loads(index_bytes)
     versions = [entry for entry in index["versions"]
-                if entry["type"] == "release" or entry["version"] in SNAPSHOTS]
+                if ((entry["type"] == "release" or entry["version"] in SNAPSHOTS)
+                    if identities is None else entry["version"] in identities)]
     present = {entry["version"] for entry in versions}
-    if missing := SNAPSHOTS - present:
-        raise ValueError(f"Selected exact snapshot absent from index: {sorted(missing)}")
+    if missing := (SNAPSHOTS if identities is None else identities) - present:
+        raise ValueError(f"Selected exact version absent from index: {sorted(missing)}")
 
     def row(entry):
         version = entry["version"]
@@ -76,14 +80,25 @@ def main():
     parser.add_argument("--revision", default=REVISION)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    generated = generate(args.revision)
-    destination = ROOT / "crates/empack-core/src/java_profiles.csv"
-    if args.check:
-        if destination.read_text() != generated:
-            raise ValueError("Java policy differs from the pinned metadata")
-    else:
-        destination.write_text(generated, encoding="utf-8", newline="\n")
-    print(f"Verified {len(generated.splitlines()) - 3} exact Java profiles at {args.revision}")
+    outputs = [("java_profiles.csv", generate(args.revision)),
+               ("java_profiles_26_4.csv", generate(MC_26_4_REVISION, identities={"26.4"}))]
+    seen = set()
+    for _, generated in outputs:
+        for row in generated.splitlines():
+            if row.startswith("#"):
+                continue
+            identity = row.split("|", 1)[0]
+            if identity in seen:
+                raise ValueError(f"Java profile occurs in multiple pinned snapshots: {identity}")
+            seen.add(identity)
+    for name, generated in outputs:
+        destination = ROOT / "crates/empack-core/src" / name
+        if args.check:
+            if destination.read_text() != generated:
+                raise ValueError(f"Java policy differs from the pinned metadata: {name}")
+        else:
+            destination.write_text(generated, encoding="utf-8", newline="\n")
+    print(f"Verified {len(seen)} exact Java profiles across {len(outputs)} pinned snapshots")
 
 
 if __name__ == "__main__":

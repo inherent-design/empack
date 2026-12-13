@@ -76,6 +76,14 @@ async fn initialization_java_recommendation_and_override_follow_the_selected_gam
             serde_saphyr::from_slice(&fs::read(root.path().join("pack/empack.lock")).unwrap())
                 .unwrap();
         assert_eq!(lock["java-policy"]["id"], empack_core::java::POLICY_ID);
+        assert_eq!(
+            lock["java-policy"]["metadata-revision"],
+            if game == "26.4" {
+                "3a59cd913b408bd4d52c040cee34d45f54ac2d5f"
+            } else {
+                "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d"
+            }
+        );
         if game == "custom-game" {
             assert!(lock["java-policy"]["supported"].is_null());
         }

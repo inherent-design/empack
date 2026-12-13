@@ -2236,6 +2236,26 @@
             "Initialization selects Java from the selected game, preserves an admitted override and records resolved policy in the lock",
             "Unknown noninteractive defaults and incompatible overrides preserve existing author work"
           ]
+        },
+        {
+          "id": "UX-010.java-profile-source",
+          "boundary": "X",
+          "test_ids": [
+            "empack-tests::cli_init::cli_init_java_profiles_preserve_existing_lock_provenance"
+          ],
+          "required_platforms": [
+            "linux",
+            "macos",
+            "windows"
+          ],
+          "required_product_features": [
+            "default",
+            "telemetry"
+          ],
+          "assertions": [
+            "Adding a game profile preserves the exact recorded policy provenance and readability of prior lock documents",
+            "Wrong or unknown snapshot and policy identities and broadened admitted majors refuse without changing author files"
+          ]
         }
       ],
       "owner_now": [

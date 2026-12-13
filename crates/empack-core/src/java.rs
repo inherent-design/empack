@@ -8,9 +8,32 @@ use alloc::{format, vec::Vec};
 
 /// Identifies the policy embedded in resolved and distributed runtime requirements.
 pub const POLICY_ID: &str = "empack-java-1";
-/// Exact upstream snapshot underlying the checked-in admitted-major profiles.
-pub const METADATA_REVISION: &str = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f";
+/// Original profile snapshot; its recorded identity remains stable in existing locks.
+pub const METADATA_REVISION: &str = "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d";
 const PROFILES: &str = include_str!("java_profiles.csv");
+const MC_26_4_REVISION: &str = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f";
+const PROFILE_BATCHES: [(&str, &str); 2] = [
+    (METADATA_REVISION, PROFILES),
+    (MC_26_4_REVISION, include_str!("java_profiles_26_4.csv")),
+];
+
+fn profile_row(game: &str) -> Option<(&'static str, &'static str)> {
+    for (revision, profiles) in PROFILE_BATCHES {
+        if let Some(row) = profiles
+            .lines()
+            .find(|line| !line.starts_with('#') && line.split('|').next() == Some(game))
+        {
+            return Some((revision, row));
+        }
+    }
+    None
+}
+
+/// Source of the exact profile. Unknown profiles retain their original unqualified
+/// identity; adding a different game must not invalidate their existing locks.
+pub fn metadata_revision_for_game(game: &str) -> &'static str {
+    profile_row(game).map_or(METADATA_REVISION, |(revision, _)| revision)
+}
 
 /// Known hard lower bound and finite admitted majors for one exact game identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,11 +46,8 @@ pub struct JavaPolicy {
 impl JavaPolicy {
     /// Look up an exact release/snapshot. No version-prefix or chronological guess.
     pub fn for_game(game: &str) -> Self {
-        for line in PROFILES.lines().filter(|line| !line.starts_with('#')) {
-            let mut fields = line.split('|');
-            if fields.next() != Some(game) {
-                continue;
-            }
+        if let Some((_, line)) = profile_row(game) {
+            let mut fields = line.split('|').skip(1);
             let historical = fields.next().and_then(|value| value.parse::<u16>().ok());
             let supported = fields
                 .next()
@@ -245,26 +265,29 @@ mod tests {
 
     #[test]
     fn checked_in_profiles_are_unique_ordered_bounded_and_hash_attributed() {
-        assert_eq!(
-            PROFILES.lines().next().unwrap(),
-            format!("# PrismLauncher/meta-launcher {METADATA_REVISION}")
-        );
         let mut seen = alloc::collections::BTreeSet::new();
-        for row in PROFILES.lines().filter(|line| !line.starts_with('#')) {
-            let fields = row.split('|').collect::<Vec<_>>();
-            assert_eq!(fields.len(), 4);
-            assert!(seen.insert(fields[0]));
-            assert_eq!(fields[3].len(), 64);
-            assert!(fields[3].bytes().all(|b| b.is_ascii_hexdigit()));
-            let policy = JavaPolicy::for_game(fields[0]);
-            let values = policy.supported().unwrap();
-            assert!(!values.is_empty());
-            assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
-            for value in values {
-                assert!(*value >= policy.required_minimum());
-                policy
-                    .check_actual(*value, policy.recommended().unwrap())
-                    .unwrap();
+        for (revision, profiles) in PROFILE_BATCHES {
+            assert_eq!(
+                profiles.lines().next().unwrap(),
+                format!("# PrismLauncher/meta-launcher {revision}")
+            );
+            for row in profiles.lines().filter(|line| !line.starts_with('#')) {
+                let fields = row.split('|').collect::<Vec<_>>();
+                assert_eq!(fields.len(), 4);
+                assert!(seen.insert(fields[0]));
+                assert_eq!(fields[3].len(), 64);
+                assert!(fields[3].bytes().all(|b| b.is_ascii_hexdigit()));
+                let policy = JavaPolicy::for_game(fields[0]);
+                assert_eq!(metadata_revision_for_game(fields[0]), revision);
+                let values = policy.supported().unwrap();
+                assert!(!values.is_empty());
+                assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
+                for value in values {
+                    assert!(*value >= policy.required_minimum());
+                    policy
+                        .check_actual(*value, policy.recommended().unwrap())
+                        .unwrap();
+                }
             }
         }
         assert!(seen.len() >= 100);
