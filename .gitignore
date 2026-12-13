@@ -96,6 +96,9 @@ $RECYCLE.BIN/
 
 ### empack ###
 
+# Qt's CI installer writes this generated diagnostic in its working directory.
+/aqtinstall.log
+
 # Environment configuration
 .env*
 !.env*template

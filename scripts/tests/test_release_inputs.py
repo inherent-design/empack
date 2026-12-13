@@ -51,7 +51,7 @@ dependencies = ["helper"]
 name = "helper"
 version = "0.0.0-dev"
 ''')
-        (self.root / ".gitignore").write_text("/target/\n")
+        (self.root / ".gitignore").write_bytes((SCRIPTS.parent / ".gitignore").read_bytes())
         self.git("init", "-q")
         self.git("config", "user.name", "Release fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -99,6 +99,16 @@ checksum = "unchanged"
         admitted = source_provenance(self.root, record)
         self.assertEqual(admitted["classification"], "release-version-stamp")
         self.assertEqual(admitted["changed_paths"], ["Cargo.lock", "Cargo.toml"])
+        # Qt writes this diagnostic in the checkout. It is not a source input;
+        # tracking that same path must still make it an unexpected source change.
+        diagnostic = self.root / "aqtinstall.log"
+        diagnostic.write_text("Generated Qt installation diagnostic\n")
+        self.assertEqual(source_provenance(self.root, record), admitted)
+        self.git("add", "-f", "--", "aqtinstall.log")
+        with self.assertRaisesRegex(ValueError, "reviewed release checkout"):
+            source_provenance(self.root, record)
+        self.git("restore", "--staged", "--", "aqtinstall.log")
+        diagnostic.unlink()
         import copy
         import hashlib
         crlf = copy.deepcopy(record)
