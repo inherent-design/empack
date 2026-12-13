@@ -56,7 +56,7 @@ unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
         result = subprocess.run(command, cwd=work, text=True, capture_output=True, timeout=180)
         if result.returncode:
             raise RuntimeError(result.stdout + result.stderr)
-    executable = work / ("release/prism-config-probe.exe" if windows else "prism-config-probe")
+    executable = work / ("prism-config-probe.exe" if windows else "prism-config-probe")
     return executable, hashlib.sha256(expansion.encode()).hexdigest()
 
 

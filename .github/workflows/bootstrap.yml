@@ -142,6 +142,7 @@ jobs:
           name: bootstrap-jar
           path: bootstrap/target
       - uses: actions/setup-java@v6
+        id: selected-java
         with:
           distribution: ${{ matrix.distribution }}
           java-version: ${{ matrix.java }}
@@ -165,8 +166,8 @@ jobs:
         shell: bash
         run: python3 bootstrap/tests/test_bootstrap.py -v > bootstrap/target/host-tests.log 2>&1 || { cat bootstrap/target/host-tests.log; exit 1; }
       - name: Execute the Prism command boundary on this native host
-        shell: bash
-        run: python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${JAVA_HOME}/bin/${{ runner.os == 'Windows' && 'javaw.exe' || 'java' }}" --output bootstrap/target/prism-bootstrap.json
+        shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+        run: python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${{ steps.selected-java.outputs.path }}/bin/${{ runner.os == 'Windows' && 'javaw.exe' || 'java' }}" --output bootstrap/target/prism-bootstrap.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
