@@ -94,7 +94,12 @@ pub(super) fn invocation(
 
 pub(super) fn prism(file: &str) -> String {
     format!(
-        "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../{PATH}\" --invocation-file \"../{file}\""
+        "\"$INST_JAVA\" -Dfile.encoding=UTF-8 -jar \"../{PATH}\" --invocation-file \"../{file}\"{}",
+        if file == PREPARE {
+            " --repair-prism-wrapper"
+        } else {
+            ""
+        },
     )
 }
 

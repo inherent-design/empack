@@ -122,6 +122,10 @@ jobs:
             distribution: zulu
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            java: "21.0.3"
+            distribution: microsoft
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
             java: "25"
             distribution: temurin
           - os: macos-26
@@ -141,12 +145,28 @@ jobs:
         with:
           distribution: ${{ matrix.distribution }}
           java-version: ${{ matrix.java }}
+      - uses: actions/checkout@v7
+        with:
+          repository: PrismLauncher/PrismLauncher
+          ref: 7d2d3c1ec6fcf8255ebacd02d9f792688575dfb4
+          path: .git/prism-source
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || 'clang_64' }}
+          cache: true
       - name: Observe native and JVM encoding without changing runner locale
         shell: bash
         run: python3 bootstrap/tests/probe_encoding.py --output bootstrap/target/encoding-probe.json
       - name: Exercise the packaged bootstrap before native compilation
         shell: bash
         run: python3 bootstrap/tests/test_bootstrap.py -v > bootstrap/target/host-tests.log 2>&1 || { cat bootstrap/target/host-tests.log; exit 1; }
+      - name: Execute the Prism command boundary on this native host
+        shell: bash
+        run: python3 scripts/check-prism-bootstrap.py --prism-source .git/prism-source --java "${JAVA_HOME}/bin/${{ runner.os == 'Windows' && 'javaw.exe' || 'java' }}" --output bootstrap/target/prism-bootstrap.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -154,4 +174,5 @@ jobs:
           path: |
             bootstrap/target/host-tests.log
             bootstrap/target/encoding-probe.json
+            bootstrap/target/prism-bootstrap.json
           if-no-files-found: error

@@ -790,6 +790,146 @@ class CacheTests(unittest.TestCase):
 
 
 
+class PrismWrapperTests(unittest.TestCase):
+    """Launcher-binding repair; actual Windows process acceptance is separate."""
+
+    tail = (' -Dfile.encoding=UTF-8 -jar "../.empack-tools/empack-bootstrap.jar"'
+            ' --invocation-file "../.empack-tools/launch.json" --')
+    macro = '"$INST_JAVA"' + tail
+    selected_java = r'C:\Users\Michael\Prism Runtime Ω\bin\javaw.exe'
+
+    def fixture(self, *arguments):
+        classpath = os.pathsep.join([str(JAR), str(ROOT / "target/test-classes")])
+        # Isolate Java repair semantics from the documented legacy JVM argv
+        # decoding limit. Actual native command ingress is tested separately.
+        with tempfile.TemporaryDirectory(prefix="empack-prism-input-") as temporary:
+            record = Path(temporary) / "arguments.json"
+            record.write_text(json.dumps(arguments, ensure_ascii=False), encoding="utf-8")
+            return subprocess.run([JAVA, "-Dfile.encoding=UTF-8", "-cp", classpath,
+                                   "design.inherent.empack.bootstrap.FixtureMain", "arguments-file", str(record)],
+                                  capture_output=True, timeout=20)
+
+    def config(self, wrapper=None, newline="\n"):
+        return newline.join(["[General]", "ConfigVersion=1.2", "OverrideCommands=true",
+                             "PreLaunchCommand=unchanged", "name=Workshop 日本",
+                             'CustomValue=escaped\\"quote',
+                             "MaxMemAlloc=8192", "WrapperCommand=" + json.dumps(
+                                 self.macro if wrapper is None else wrapper, ensure_ascii=False), ""])
+
+    def test_selected_path_is_literal_and_keeps_spaces_unicode_and_dollars(self):
+        for path in [self.selected_java, r'\\server\Java share\bin\java.exe',
+                     r'C:\Users\$USERNAME\${HOME}\$$\javaw.exe']:
+            result = self.fixture("prism-wrapper-command", path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rendered = result.stdout.decode().strip()
+            expected = '"' + path.replace('\\', '/').replace('$', '$""') + '"' + self.tail
+            self.assertEqual(rendered, expected)
+        refused = self.fixture("prism-wrapper-command", "relative/java.exe")
+        self.assertNotEqual(refused.returncode, 0)
+
+    def test_repair_is_one_field_atomic_and_then_read_only(self):
+        for newline in ["\n", "\r\n"]:
+            with self.subTest(newline=repr(newline)), tempfile.TemporaryDirectory(prefix="empack-prism-repair-") as temporary:
+                root = Path(temporary).resolve()
+                config = root / "instance.cfg"
+                before = self.config(newline=newline).encode()
+                config.write_bytes(before)
+                if os.name != "nt":
+                    config.chmod(0o640)
+                expected_command = '"' + self.selected_java.replace('\\', '/') + '"' + self.tail
+                expected = before.replace(json.dumps(self.macro).encode(),
+                                          json.dumps(expected_command, ensure_ascii=False).encode())
+                result = self.fixture("prism-wrapper-repair", str(root), self.selected_java, "true")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, b"true\n")
+                self.assertEqual(config.read_bytes(), expected)
+                if os.name != "nt":
+                    self.assertEqual(config.stat().st_mode & 0o777, 0o640)
+                identity = (config.stat().st_ino, config.stat().st_mtime_ns)
+                repeated = self.fixture("prism-wrapper-repair", str(root), self.selected_java, "true")
+                self.assertEqual(repeated.returncode, 0, repeated.stderr)
+                self.assertEqual(repeated.stdout, b"false\n")
+                self.assertEqual((config.stat().st_ino, config.stat().st_mtime_ns), identity)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["instance.cfg"])
+
+    def test_selected_java_change_and_cross_platform_move_keep_managed_binding(self):
+        with tempfile.TemporaryDirectory(prefix="empack-prism-move-") as temporary:
+            root = Path(temporary).resolve()
+            config = root / "instance.cfg"
+            config.write_text(self.config(), encoding="utf-8")
+            for java, windows in [(self.selected_java, "true"),
+                                  (r'C:\New Java\bin\java.exe', "true"), ("unused", "false")]:
+                result = self.fixture("prism-wrapper-repair", str(root), java, windows)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, b"true\n")
+            self.assertEqual(config.read_text(encoding="utf-8"), self.config())
+
+    def test_custom_or_ambiguous_config_is_unchanged(self):
+        cases = [self.config("custom-wrapper --private-argument"),
+                 self.config() + 'WrapperCommand="other"\n',
+                 self.config().replace("WrapperCommand=", "%57rapperCommand="),
+                 self.config().replace("OverrideCommands=true", "OverrideCommands=false"),
+                 self.config().replace("ConfigVersion=1.2", "ConfigVersion=9"),
+                 self.config() + '[Other]\nwrappercommand="shadow"\n',
+                 self.config() + 'Note="unclosed\n', self.config() + '# ambiguous comment\n']
+        for index, text in enumerate(cases):
+            with self.subTest(case=index), tempfile.TemporaryDirectory(prefix="empack-prism-refusal-") as temporary:
+                root = Path(temporary).resolve()
+                config = root / "instance.cfg"
+                before = text.encode()
+                config.write_bytes(before)
+                result = self.fixture("prism-wrapper-repair", str(root), self.selected_java, "true")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(config.read_bytes(), before)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["instance.cfg"])
+
+    def test_existing_shared_managed_ini_fixtures_keep_their_admission(self):
+        cases = json.loads((ROOT.parent / "crates/empack-lib/src/engine/build/client/fixtures.json").read_text())
+        for case in cases:
+            with self.subTest(case=case["name"]), tempfile.TemporaryDirectory(prefix="empack-prism-grammar-") as temporary:
+                root = Path(temporary).resolve()
+                config = root / "instance.cfg"
+                before = case["configuration"].replace("@PREPARE@", json.dumps("unchanged")).replace(
+                    "@WRAPPER@", json.dumps(self.macro)).encode()
+                config.write_bytes(before)
+                result = self.fixture("prism-wrapper-repair", str(root), self.selected_java, "true")
+                self.assertEqual(result.returncode == 0, case["accepted"], result.stderr)
+                if not case["accepted"]:
+                    self.assertEqual(config.read_bytes(), before)
+
+    def test_filesystem_diagnostic_keeps_failure_kind_when_os_reason_is_absent(self):
+        result = self.fixture("filesystem-diagnostic")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"FileAlreadyExistsException", result.stdout)
+        self.assertIn(b"source -> destination", result.stdout)
+
+    def test_invalid_settings_and_preexisting_cancellation_preserve_the_original(self):
+        for data, mode in [(b"\xff", "prism-wrapper-repair"),
+                           (b"x" * (1024 * 1024 + 1), "prism-wrapper-repair"),
+                           (self.config().encode(), "prism-wrapper-cancelled")]:
+            with self.subTest(mode=mode, length=len(data)), tempfile.TemporaryDirectory(prefix="empack-prism-invalid-") as temporary:
+                root = Path(temporary).resolve()
+                config = root / "instance.cfg"
+                config.write_bytes(data)
+                result = self.fixture(mode, str(root), self.selected_java, "true")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(config.read_bytes(), data)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["instance.cfg"])
+
+    @unittest.skipIf(os.name == "nt", "Creating Windows symlinks may require privileges; this case changes none")
+    def test_linked_settings_are_refused_without_touching_the_target(self):
+        with tempfile.TemporaryDirectory(prefix="empack-prism-link-") as temporary:
+            root = Path(temporary).resolve()
+            target = root / "original.cfg"
+            before = self.config().encode()
+            target.write_bytes(before)
+            (root / "instance.cfg").symlink_to(target.name)
+            result = self.fixture("prism-wrapper-repair", str(root), self.selected_java, "true")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue((root / "instance.cfg").is_symlink())
+            self.assertEqual(target.read_bytes(), before)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, default=JAR)

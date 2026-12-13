@@ -10,7 +10,19 @@ import java.util.Collections;
 /** Nonshipping archive/cache harness and argument-boundary feasibility probe. */
 public final class FixtureMain {
     public static void main(String[] args) throws Exception {
-        if (args[0].equals("captured-invocation")) {
+        if (args[0].equals("arguments-file")) {
+            String document = new String(Files.readAllBytes(Paths.get(args[1])), StandardCharsets.UTF_8);
+            main(new com.google.gson.Gson().fromJson(document, String[].class));
+        } else if (args[0].equals("prism-wrapper-command")) {
+            System.out.println(PrismWrapper.command(args[1]));
+        } else if (args[0].equals("prism-wrapper-repair")) {
+            System.out.println(PrismWrapper.repair(Paths.get(args[1]), args[2], Boolean.parseBoolean(args[3])));
+        } else if (args[0].equals("prism-wrapper-cancelled")) {
+            Thread.currentThread().interrupt();
+            System.out.println(PrismWrapper.repair(Paths.get(args[1]), args[2], true));
+        } else if (args[0].equals("filesystem-diagnostic")) {
+            System.out.println(Main.diagnostic(new java.nio.file.FileAlreadyExistsException("source", "destination", null)));
+        } else if (args[0].equals("captured-invocation")) {
             Main.Options options = Main.Options.parse(java.util.Arrays.copyOfRange(args, 2, args.length));
             Path record = Paths.get(args[1]);
             Path replacement = record.resolveSibling("replacement.json");

@@ -18,6 +18,12 @@ fn main() {
         println!("empack-bootstrap/1");
         return;
     }
+    if args.len() == 12 && args[..5] == ["--workdir", ".", "--yes", "instance", "ensure"] {
+        if let Some(receipt) = std::env::var_os("EMPACK_FIXTURE_PREPARATION_RECEIPT") {
+            std::fs::write(receipt, "native preparation fixture invoked\n").unwrap();
+            return;
+        }
+    }
     if matches!(args.first().map(String::as_str), Some("--fixture-wait" | "--fixture-late-wait")) {
         use std::net::TcpStream;
         if args[0] == "--fixture-late-wait" {

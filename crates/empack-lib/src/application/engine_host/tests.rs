@@ -18,6 +18,29 @@ use crate::{
 use clap::Parser;
 use std::{collections::BTreeMap, fs};
 
+#[test]
+fn directory_feedback_keeps_readable_paths_and_escapes_controls() {
+    let (session, messages) = MockCommandSession::new().record_status_messages();
+    show_directory(&session, Path::new(r"B:\Programs\Prism Launcher\日本"));
+    show_directory(&session, Path::new("/tmp/line\nFAKE\u{202e}"));
+    let messages = messages.lock().unwrap();
+    assert_eq!(messages[0], r"Directory: B:\Programs\Prism Launcher\日本");
+    assert!(!messages[1].contains('\n'));
+    assert!(!messages[1].contains('\u{202e}'));
+    assert!(messages[1].contains("FAKE"));
+}
+
+#[cfg(unix)]
+#[test]
+fn directory_feedback_retains_non_unicode_native_path_evidence() {
+    use std::os::unix::ffi::OsStringExt;
+    let (session, messages) = MockCommandSession::new().record_status_messages();
+    let path =
+        std::path::PathBuf::from(std::ffi::OsString::from_vec(b"/tmp/invalid-\xff".to_vec()));
+    show_directory(&session, &path);
+    assert_eq!(messages.lock().unwrap()[0], format!("Directory: {path:?}"));
+}
+
 #[tokio::test]
 async fn scoped_service_failure_survives_worker_retirement_failure() {
     let request = ResourceRequest {

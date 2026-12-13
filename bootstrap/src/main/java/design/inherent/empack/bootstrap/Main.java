@@ -69,12 +69,16 @@ public final class Main {
         return code;
     }
 
-    private static String diagnostic(Throwable error) {
+    static String diagnostic(Throwable error) {
         StringBuilder result = new StringBuilder();
         for (int depth = 0; error != null && depth < 4; depth++, error = error.getCause()) {
             if (depth > 0) result.append("; caused by: ");
             String message = error.getMessage();
             if (message == null || message.isEmpty()) message = error.getClass().getSimpleName();
+            else if (error instanceof java.nio.file.FileSystemException
+                    && ((java.nio.file.FileSystemException) error).getReason() == null) {
+                message = error.getClass().getSimpleName() + ": " + message;
+            }
             result.append(message.substring(0, Math.min(message.length(), 2048)));
         }
         return safeText(result.toString());
@@ -107,7 +111,8 @@ public final class Main {
                     + "--engine FILE selects a strict local executable.\n"
                     + "--offline uses only distribution-local or cached engines.\n"
                     + "--cache DIRECTORY overrides the private user engine cache.\n"
-                    + "--development-engine permits a local 0.0.0-dev build; it is never cached.");
+                    + "--development-engine permits a local 0.0.0-dev build; it is never cached.\n"
+                    + "--repair-prism-wrapper refreshes the exported Prism Java binding; exit 3 asks for another launch.");
             return 0;
         }
         if (args.length == 1 && args[0].equals("--version")) {
@@ -123,6 +128,20 @@ public final class Main {
     }
 
     static int run(Options options) throws Exception {
+        if (options.repairPrismWrapper) {
+            boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+            String selectedJava = System.getenv("INST_JAVA");
+            if (windows && (selectedJava == null || !Paths.get(selectedJava).isAbsolute()
+                    || !Files.isRegularFile(Paths.get(selectedJava), LinkOption.NOFOLLOW_LINKS)
+                    || !Files.isExecutable(Paths.get(selectedJava)))) {
+                throw new IOException("Prism did not supply its selected Java executable; no launcher command was changed");
+            }
+            if (PrismWrapper.repair(options.directory, selectedJava, windows)) {
+                System.err.println("Empack updated the managed Java command for this launcher.");
+                System.err.println("Launch this instance again so Prism reloads the command. No game files were changed.");
+                return 3;
+            }
+        }
         Path engine = options.engine;
         if (engine == null) {
             Path ownLocation = Paths.get(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -167,8 +186,9 @@ public final class Main {
         final boolean offline;
         final List<String> arguments;
         final Path directory;
+        final boolean repairPrismWrapper;
 
-        Options(String version, Path engine, boolean development, Path cache, boolean offline, List<String> arguments, Path directory) {
+        Options(String version, Path engine, boolean development, Path cache, boolean offline, List<String> arguments, Path directory, boolean repairPrismWrapper) {
             this.version = version;
             this.engine = engine;
             this.development = development;
@@ -176,6 +196,7 @@ public final class Main {
             this.offline = offline;
             this.arguments = arguments;
             this.directory = directory;
+            this.repairPrismWrapper = repairPrismWrapper;
         }
 
         static Options parse(String[] args) throws IOException {
@@ -184,6 +205,7 @@ public final class Main {
             Path invocation = null;
             boolean development = false;
             boolean offline = false;
+            boolean repairPrismWrapper = false;
             Path cache = null;
             int index = 0;
             while (index < args.length && !args[index].equals("--")) {
@@ -194,6 +216,10 @@ public final class Main {
                 }
                 if (option.equals("--offline") && !offline) {
                     offline = true;
+                    continue;
+                }
+                if (option.equals("--repair-prism-wrapper") && !repairPrismWrapper) {
+                    repairPrismWrapper = true;
                     continue;
                 }
                 if (index == args.length) throw new IllegalArgumentException("Missing value for " + option);
@@ -212,12 +238,17 @@ public final class Main {
                 version = record.version;
                 directory = record.directory;
                 arguments.addAll(record.arguments);
+                if (repairPrismWrapper && (!invocation.getFileName().toString().equals("prepare.json")
+                        || record.appendArguments || !prismPreparation(record.arguments))) {
+                    throw new IllegalArgumentException("Prism command repair requires the exported client preparation invocation");
+                }
                 if (index < args.length) {
                     if (!record.appendArguments) throw new IllegalArgumentException("This invocation file does not accept runtime arguments");
                     arguments.addAll(Arrays.asList(Arrays.copyOfRange(args, index + 1, args.length)));
                 }
                 if (engine != null && !engine.isAbsolute()) engine = directory.resolve(engine).normalize();
             } else {
+                if (repairPrismWrapper) throw new IllegalArgumentException("Prism command repair requires --invocation-file");
                 if (version == null || index == args.length || index + 1 == args.length) {
                     throw new IllegalArgumentException("Supply --engine-version VERSION and -- EMPACK_ARGUMENTS, or --invocation-file FILE; see --help");
                 }
@@ -227,7 +258,19 @@ public final class Main {
             if (development && engine == null) {
                 throw new IllegalArgumentException("--development-engine requires an explicit --engine FILE");
             }
-            return new Options(version, engine, development, cache, offline, arguments, directory);
+            return new Options(version, engine, development, cache, offline, arguments, directory, repairPrismWrapper);
+        }
+
+        private static boolean prismPreparation(List<String> args) {
+            if (args.size() != 12 && args.size() != 13) return false;
+            String[] fixed = { "--workdir", ".", "--yes", "instance", "ensure",
+                    ".minecraft/.empack-consumer/release.json", "--sha256", null,
+                    "--layout", "prism", "--side", "client" };
+            for (int i = 0; i < fixed.length; i++) {
+                if (fixed[i] != null && !fixed[i].equals(args.get(i))) return false;
+            }
+            return args.get(7).matches("[0-9a-f]{64}")
+                    && (args.size() == 12 || args.get(12).equals("--require-subscription"));
         }
 
         private static void validateVersion(String version) {

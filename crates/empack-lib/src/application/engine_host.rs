@@ -194,12 +194,16 @@ pub async fn recover(
     result
 }
 fn show_directory(session: &dyn Session, path: &Path) {
-    // Native debug paths preserve non-Unicode bytes and escape embedded line
-    // breaks. This is a directory label, never a copyable shell command.
+    // Keep ordinary paths readable while escaping terminal controls. Native
+    // debug formatting remains necessary when a path is not Unicode.
+    let label = path.to_str().map_or_else(
+        || format!("{path:?}"),
+        |value| crate::terminal::display_line(value).into_owned(),
+    );
     session
         .display()
         .status()
-        .info(&format!("Directory: {path:?}"));
+        .info(&format!("Directory: {label}"));
 }
 fn show_target_directory(session: &dyn Session, target: &ProjectTarget) {
     match target {

@@ -87,11 +87,17 @@ impl ProgressDisplay {
                 total_bytes,
             } => (
                 "download",
-                match total_bytes {
-                    Some(total) => {
-                        format!("Downloading content: {received_bytes}/{total} bytes received")
+                if *received_bytes == 0 {
+                    "Downloading content".to_owned()
+                } else {
+                    let received = byte_size(*received_bytes);
+                    match total_bytes {
+                        Some(total) => format!(
+                            "Downloading current file: {received} / {}",
+                            byte_size(*total)
+                        ),
+                        None => format!("Downloading current file: {received} received"),
                     }
-                    None => format!("Downloading content: {received_bytes} bytes received"),
                 },
             ),
             WorkProgress::VerifyingContent => ("verification", "Verifying content".to_owned()),
@@ -137,12 +143,18 @@ impl ProgressDisplay {
         }
         let changed_phase = self.phase != Some(phase);
         self.phase = Some(phase);
-        // Plain logs record each phase once. Acquisition cycles cache/download/verify
-        // for each file; a phase transition alone must not turn those into log spam.
-        if !self.terminal && !self.plain_phases.insert(phase) {
+        self.pending = Some(message.to_owned());
+        // Show a new phase promptly, then sample the current observation at a
+        // bounded cadence. Per-file acquisition cycles must neither flood a
+        // launcher console nor leave its first byte/root counter frozen.
+        if !self.terminal {
+            if self.plain_phases.insert(phase) {
+                self.draw(now);
+            } else {
+                self.flush_at(now);
+            }
             return;
         }
-        self.pending = Some(message.to_owned());
         if changed_phase {
             self.draw(now);
         } else {
@@ -154,9 +166,14 @@ impl ProgressDisplay {
     }
     fn flush_at(&mut self, now: std::time::Instant) {
         if self.pending.is_none()
-            || self
-                .last
-                .is_some_and(|last| now.duration_since(last) < Duration::from_millis(500))
+            || self.last.is_some_and(|last| {
+                now.duration_since(last)
+                    < if self.terminal {
+                        Duration::from_millis(500)
+                    } else {
+                        Duration::from_secs(5)
+                    }
+            })
         {
             return;
         }
@@ -175,6 +192,17 @@ impl ProgressDisplay {
             self.provider.message(&message);
         }
         self.last = Some(now);
+    }
+}
+fn byte_size(bytes: u64) -> String {
+    if bytes >= 1 << 30 {
+        format!("{:.1} GiB", bytes as f64 / (1u64 << 30) as f64)
+    } else if bytes >= 1 << 20 {
+        format!("{:.1} MiB", bytes as f64 / (1u64 << 20) as f64)
+    } else if bytes >= 1 << 10 {
+        format!("{:.1} KiB", bytes as f64 / (1u64 << 10) as f64)
+    } else {
+        format!("{bytes} B")
     }
 }
 impl Drop for ProgressDisplay {
@@ -241,6 +269,39 @@ mod tests {
         display.terminal = terminal;
         (display, messages)
     }
+    #[test]
+    fn progress_redirected_download_start_does_not_freeze_a_zero_counter() {
+        let (mut display, messages) = display(false, false);
+        display.observe_work(Some(WorkProgress::Downloading {
+            received_bytes: 0,
+            total_bytes: None,
+        }));
+        assert_eq!(*messages.lock().unwrap(), ["Downloading content"]);
+    }
+
+    #[test]
+    fn progress_redirected_keeps_bounded_current_observations() {
+        let (mut display, messages) = display(false, false);
+        let start = std::time::Instant::now();
+        display.update_at("catalog", "Checking dependency 1 of 208: first", start);
+        for index in 2..=208 {
+            display.update_at(
+                "catalog",
+                &format!("Checking dependency {index} of 208: current"),
+                start + Duration::from_millis(index as u64),
+            );
+        }
+        assert_eq!(messages.lock().unwrap().len(), 1);
+        display.flush_at(start + Duration::from_secs(5));
+        assert_eq!(
+            *messages.lock().unwrap(),
+            [
+                "Checking dependency 1 of 208: first",
+                "Checking dependency 208 of 208: current",
+            ]
+        );
+    }
+
     #[test]
     fn progress_preserves_latest_update_and_immediate_phase_changes() {
         let (mut display, messages) = display(true, false);
@@ -361,7 +422,7 @@ mod tests {
         }
     }
     #[test]
-    fn progress_plain_output_is_phase_only_and_quiet_has_no_progress() {
+    fn progress_plain_output_is_bounded_and_quiet_has_no_progress() {
         for quiet in [false, true] {
             let (mut display, messages) = display(false, quiet);
             let start = std::time::Instant::now();
@@ -381,20 +442,25 @@ mod tests {
                 display.update_at(
                     "catalog",
                     "Reading another dependency",
-                    start + Duration::from_secs(3 + index * 2),
+                    start + Duration::from_millis(2000 + index * 2),
                 );
                 display.update_at(
                     "requirements",
                     "Checking another requirement",
-                    start + Duration::from_secs(4 + index * 2),
+                    start + Duration::from_millis(2001 + index * 2),
                 );
             }
+            display.flush_at(start + Duration::from_secs(7));
             drop(display);
             let actual = messages.lock().unwrap();
             let expected: &[&str] = if quiet {
                 &[]
             } else {
-                &["Reading versions", "Checking requirements"]
+                &[
+                    "Reading versions",
+                    "Checking requirements",
+                    "Checking another requirement",
+                ]
             };
             assert_eq!(*actual, expected);
         }

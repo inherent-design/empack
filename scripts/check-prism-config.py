@@ -23,10 +23,41 @@ def checked(*args, **kwargs):
 
 
 def qpath(path):
-    value = str(path)
+    value = Path(path).as_posix()
     if any(ch in value for ch in '\n\r"$'):
         raise ValueError("Probe paths cannot contain qmake metacharacters")
     return '"' + value + '"'
+
+
+def build_probe(source, work, qmake):
+    """Compile the pinned INI, expansion and splitting code without reimplementing them."""
+    launch = (source / "launcher/launch/LaunchTask.cpp").read_text(encoding="utf-8")
+    begin = launch.index("QString expandVariables(const QString& input, QProcessEnvironment dict)\n{")
+    end = launch.index("\nQString LaunchTask::substituteVariables", begin)
+    expansion = launch[begin:end]
+    (work / "expansion.cpp").write_text(
+        "#include <QString>\n#include <QProcessEnvironment>\n" + expansion, encoding="utf-8")
+    project = f"""QT = core network
+CONFIG += console c++20 release
+CONFIG -= app_bundle debug debug_and_release
+DEFINES += QT_NO_DEBUG QT_WARN_DEPRECATED_UP_TO=0x060400 QT_DISABLE_DEPRECATED_UP_TO=0x060400
+TEMPLATE = app
+TARGET = prism-config-probe
+INCLUDEPATH += {qpath(source / 'launcher')}
+SOURCES += {qpath(ROOT / 'scripts/consumer/prism-config-probe.cpp')} {qpath(source / 'launcher/settings/INIFile.cpp')} {qpath(source / 'launcher/Json.cpp')} {qpath(source / 'launcher/Commandline.cpp')} {qpath(work / 'expansion.cpp')}
+unix:QMAKE_CXXFLAGS += -ffunction-sections -fdata-sections
+macx:QMAKE_LFLAGS += -Wl,-dead_strip
+unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
+"""
+    (work / "probe.pro").write_text(project, encoding="utf-8")
+    windows = platform.system() == "Windows"
+    commands = ([qmake, "probe.pro"], ["nmake", "/NOLOGO"] if windows else ["make", "-j2"])
+    for command in commands:
+        result = subprocess.run(command, cwd=work, text=True, capture_output=True, timeout=180)
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+    executable = work / ("release/prism-config-probe.exe" if windows else "prism-config-probe")
+    return executable, hashlib.sha256(expansion.encode()).hexdigest()
 
 
 def main():
@@ -51,24 +82,8 @@ def main():
     fixture_bytes = FIXTURES.read_bytes()
     with tempfile.TemporaryDirectory(prefix="empack-prism-parser-") as temporary:
         work = Path(temporary)
-        project = f"""QT = core network
-CONFIG += console c++20 release
-CONFIG -= app_bundle debug debug_and_release
-DEFINES += QT_NO_DEBUG QT_WARN_DEPRECATED_UP_TO=0x060400 QT_DISABLE_DEPRECATED_UP_TO=0x060400
-TEMPLATE = app
-TARGET = prism-config-probe
-INCLUDEPATH += {qpath(source / 'launcher')}
-SOURCES += {qpath(ROOT / 'scripts/consumer/prism-config-probe.cpp')} {qpath(source / 'launcher/settings/INIFile.cpp')} {qpath(source / 'launcher/Json.cpp')}
-QMAKE_CXXFLAGS += -ffunction-sections -fdata-sections
-macx:QMAKE_LFLAGS += -Wl,-dead_strip
-unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
-"""
-        (work / "probe.pro").write_text(project)
-        for command in ([qmake, "probe.pro"], ["make", "-j2"]):
-            result = subprocess.run(command, cwd=work, text=True, capture_output=True, timeout=180)
-            if result.returncode:
-                raise RuntimeError(result.stdout + result.stderr)
-        environment = json.loads(checked(str(work / "prism-config-probe"), "--environment"))
+        probe, _ = build_probe(source, work, qmake)
+        environment = json.loads(checked(str(probe), "--environment"))
         require_supported_qt(environment["qt_runtime"])
         if environment["cplusplus"] < 202002:
             raise ValueError("Pinned Prism source requires C++20")
@@ -81,7 +96,7 @@ unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
             config = case["configuration"].replace("@PREPARE@", json.dumps(PREPARE)).replace("@WRAPPER@", json.dumps(WRAPPER))
             path = work / f"{index}.ini"
             path.write_bytes(config.encode("utf-8"))
-            actual = json.loads(checked(str(work / "prism-config-probe"), str(path)))
+            actual = json.loads(checked(str(probe), str(path)))
             observations.append({"fixture": case["name"], "supported": case["accepted"], "consumer": actual})
         if (checked("git", "-C", str(ROOT), "rev-parse", "HEAD") != empack_commit or
                 checked("git", "-C", str(ROOT), "status", "--porcelain") != empack_status or
@@ -93,7 +108,7 @@ unix:!macx:QMAKE_LFLAGS += -Wl,--gc-sections
         print(json.dumps({"schema": 3, "kind": "prism-parser-observations",
                           "created_at": datetime.now(timezone.utc).isoformat(),
                           "status": "FAIL" if failures else "PASS", "inputs": inputs,
-                          "probe_sha256": hashlib.sha256((work / "prism-config-probe").read_bytes()).hexdigest(),
+                          "probe_sha256": hashlib.sha256(probe.read_bytes()).hexdigest(),
                           "host_system": platform.system(),
                           "prism_commit": commit, "qt_version": qt,
                           "evidence_scope": "supported-dependency headless parser probe",

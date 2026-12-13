@@ -170,7 +170,13 @@ final class EngineCache {
                 record.setProperty("bytes", Long.toString(Files.size(engine)));
                 atomicProperties(candidate.resolve("engine.properties"), record);
                 Files.delete(archive);
-                Files.move(candidate, object, StandardCopyOption.ATOMIC_MOVE);
+                try {
+                    Files.move(candidate, object, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    throw unsupported;
+                } catch (IOException refused) {
+                    throw new IOException("Could not publish the verified Empack engine in its cache; pack preparation has not started", refused);
+                }
                 published = true;
                 atomicProperties(ready, record);
                 Files.deleteIfExists(slot.resolve("pending.properties"));
