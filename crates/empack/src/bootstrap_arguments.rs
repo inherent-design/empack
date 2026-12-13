@@ -59,7 +59,9 @@ fn decode(input: &mut impl Read) -> io::Result<Vec<OsString>> {
         let mut bytes = vec![0; length * 2];
         input.read_exact(&mut bytes)?;
         let units: Vec<_> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_be_bytes([b[0], b[1]]))
             .collect();
         if units.contains(&0) {
