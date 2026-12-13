@@ -194,9 +194,10 @@ class CandidatePolicy(unittest.TestCase):
 
     def test_v0810_hotfix_ci_scope_preserves_deferred_results_and_requires_automation(self):
         self._hotfix_ci_scope()
-        result = self.evaluate("0.8.10-beta.2")
+        result = self.evaluate("0.8.10-beta.3")
         self.assertEqual(self.evaluate("0.8.10-beta.1")["status"], "PASS")
-        self.assertEqual(self.evaluate("0.8.10-beta.3")["status"], "BLOCKED")
+        self.assertEqual(self.evaluate("0.8.10-beta.2")["status"], "PASS")
+        self.assertEqual(self.evaluate("0.8.10-beta.4")["status"], "BLOCKED")
         self.assertEqual(result["status"], "PASS", "synthetic gate mechanics, never runtime evidence")
         row = next(row for row in result["acceptance"]["requirements"] if row["id"] == "UX-001")
         for case in row["cases"][1:]:
@@ -207,14 +208,14 @@ class CandidatePolicy(unittest.TestCase):
         self.assertEqual(self.evaluate("0.8.10-beta")["status"], "BLOCKED")
         self.assertEqual(self.evaluate("0.8.11-beta")["status"], "BLOCKED")
         self.evidence[0]["tests"][0]["status"] = "FAIL"
-        self.assertEqual(self.evaluate("0.8.10-beta.2")["status"], "FAIL")
+        self.assertEqual(self.evaluate("0.8.10-beta.3")["status"], "FAIL")
         self.evidence = []
         self.package_proofs = set()
-        self.assertEqual(self.evaluate("0.8.10-beta.2")["status"], "BLOCKED")
+        self.assertEqual(self.evaluate("0.8.10-beta.3")["status"], "BLOCKED")
 
     def test_v0810_hotfix_ci_scope_keeps_failures_and_qualification_recheck(self):
         self._hotfix_ci_scope()
-        release = "0.8.10-beta.2"
+        release = "0.8.10-beta.3"
         result = self.evaluate(release)
         result.update(schema=1, kind="release-candidate-qualification", source_revision=REVISION,
                       version=release, archive_evidence_sha256="b" * 64)
@@ -247,7 +248,7 @@ class CandidatePolicy(unittest.TestCase):
             with self.subTest(field=field):
                 self.document["gates"]["v0810_hotfix_manual_scope"] = dict(original, **{field: value})
                 with self.assertRaisesRegex(ValueError, "manual scope"):
-                    self.evaluate("0.8.10-beta.2")
+                    self.evaluate("0.8.10-beta.3")
         self.document["gates"]["v0810_hotfix_manual_scope"] = original
         self.assertTrue(release_variant_required(dict(id="unbound-automatic", test_ids=[]),
             dict(platform="windows"), set(), original))

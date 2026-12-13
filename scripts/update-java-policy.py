@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import urllib.request
 
-REVISION = "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d"
+REVISION = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f"
 SNAPSHOTS = {"21w18a", "21w19a", "1.18-pre1", "1.18-pre2", "24w13a",
              "24w14potato", "24w14a", "26.1-snapshot-1", "26.4-snapshot-8"}
 ROOT = Path(__file__).resolve().parents[1]

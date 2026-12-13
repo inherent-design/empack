@@ -58,6 +58,7 @@ async fn initialization_java_recommendation_and_override_follow_the_selected_gam
         ("1.20.4", None, 17),
         ("1.21.1", None, 21),
         ("26.1", None, 25),
+        ("26.4", None, 25),
         ("custom-game", Some(21), 21),
     ] {
         let root = tempfile::tempdir().unwrap();

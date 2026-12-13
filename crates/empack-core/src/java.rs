@@ -8,8 +8,8 @@ use alloc::{format, vec::Vec};
 
 /// Identifies the policy embedded in resolved and distributed runtime requirements.
 pub const POLICY_ID: &str = "empack-java-1";
-/// Exact upstream snapshot underlying the initial admitted-major profiles.
-pub const METADATA_REVISION: &str = "b8e2a3e1ba241414f8b861f13c9a6fd6bc5d922d";
+/// Exact upstream snapshot underlying the checked-in admitted-major profiles.
+pub const METADATA_REVISION: &str = "3a59cd913b408bd4d52c040cee34d45f54ac2d5f";
 const PROFILES: &str = include_str!("java_profiles.csv");
 
 /// Known hard lower bound and finite admitted majors for one exact game identity.
@@ -165,6 +165,7 @@ mod tests {
             ("1.21.11", 21, &[21][..], 21),
             ("26.1", 25, &[25][..], 25),
             ("26.3", 25, &[25][..], 25),
+            ("26.4", 25, &[25][..], 25),
         ] {
             let policy = JavaPolicy::for_game(game);
             assert_eq!(policy.historical_minimum(), Some(historical), "{game}");
@@ -195,6 +196,7 @@ mod tests {
             "1.17.99",
             "1.21.12",
             "26.9",
+            "26.4.99",
             "26.4-snapshot-999",
             "1.18-pre999",
             "custom",
